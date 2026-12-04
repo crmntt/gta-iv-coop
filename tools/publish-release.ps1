@@ -34,4 +34,19 @@ if ($Push) {
     git -C $root push
     if ($LASTEXITCODE) { throw "push failed" }
     "pushed: players get it next time they open the launcher"
+    # GitHub release with the installer, for new players (Releases page)
+    $gh = 'C:\Program Files\GitHub CLI\gh.exe'
+    $relNotes = @"
+GTA IV story mode co-op (game version 1.0.8.0).$(if ($Notes) { "`n`n$Notes" })
+
+**New players:** download **GTAIVCoopSetup.exe** and run it. It downgrades the game if needed, installs the mod and the launcher, and puts a shortcut on your desktop.
+
+**Already installed:** just open the launcher - it updates itself and the mod automatically.
+
+Protocol ${proto}: everyone in a game needs this version.
+"@
+    Push-Location $root
+    & $gh release create "v$version" (Join-Path $rel 'GTAIVCoopSetup.exe') --title "GTA IV Co-op $version" --notes $relNotes --latest
+    $code = $LASTEXITCODE; Pop-Location
+    if ($code) { throw "release create failed" }
 }
