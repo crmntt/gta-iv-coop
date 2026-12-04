@@ -174,6 +174,7 @@ How everything works inside, and the test commands, are in [docs/DEVELOPMENT.md]
 - [x] A Co-op menu on the in-game phone
 - [ ] NPC idle animations (drinking, smoking and so on)
 - [ ] Controller buttons for the cutscene skip vote
+- [x] A project website: https://crmntt.github.io/gta-iv-coop/
 - [ ] A public lobby, so room codes work over the internet without port forwarding
 
 See the [open issues](https://github.com/crmntt/gta-iv-coop/issues) for known problems and ideas.

@@ -238,6 +238,19 @@ namespace coop
 		else if (c == "phonekey") CmdPhoneKey(in);
 		else if (c == "phonescale") CmdPhoneScale(in);
 		else if (c == "phonetype") CmdPhoneType(in);
+		else if (c == "time") { int h = 12, m = 0; in >> h >> m; S::SET_TIME_OF_DAY(h, m); Log("cmd: time set to %02d:%02d", h, m); }
+		else if (c == "weather") { int w = 0; in >> w; S::FORCE_WEATHER_NOW(w); Log("cmd: weather forced to %d", w); }
+		else if (c == "gxt")
+		{
+			std::string k;
+			while (in >> k)
+			{
+				const wchar_t* t = TheText.Get(k.c_str());
+				char b[300]{};
+				if (t) WideCharToMultiByte(CP_UTF8, 0, t, -1, b, sizeof b - 1, nullptr, nullptr);
+				Log("cmd: gxt %s = \"%s\"", k.c_str(), b);
+			}
+		}
 		else if (c == "gdiff") CmdGlobDiff();
 		else if (c == "camlog") { g_camLog = !g_camLog; Log("cmd: camlog %d", (int)g_camLog); }
 		else if (c == "trace") { std::string f; in >> f; if (f == "off") f.clear(); for (auto& ch : f) ch = (char)tolower(ch); g_traceFilter = f; Log("cmd: trace filter now '%s' (tracer %s)", f.c_str(), g_traceInstalled ? "installed" : "not installed - set trace_natives in the ini"); }

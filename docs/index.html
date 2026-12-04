@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTA IV Story Co-op – Play the GTA 4 Story Mode in Co-op (Free PC Mod)</title>
+<meta name="description" content="GTA IV Story Co-op: a free mod to play the whole GTA 4 story mode in co-op. Shared missions, cutscenes, cars and combat, up to 16 players. Steam Complete Edition.">
+<link rel="canonical" href="https://crmntt.github.io/gta-iv-coop/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0d0e10">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script>document.documentElement.classList.add("js")</script>
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="GTA IV Story Co-op">
+<meta property="og:title" content="GTA IV Story Co-op – play the GTA 4 story mode together">
+<meta property="og:description" content="Free mod: the host plays the missions, friends join the same Liberty City. Shared cutscenes, cars, combat and GPS. Up to 16 players.">
+<meta property="og:url" content="https://crmntt.github.io/gta-iv-coop/">
+<meta property="og:image" content="https://crmntt.github.io/gta-iv-coop/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Two players in GTA IV co-op: one in a car, one on the pavement, the Broker Bridge behind them">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="GTA IV Story Co-op – play the GTA 4 story mode together">
+<meta name="twitter:description" content="Free mod: shared missions, cutscenes, cars and combat in GTA IV. Up to 16 players.">
+<meta name="twitter:image" content="https://crmntt.github.io/gta-iv-coop/og-image.jpg">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="assets/bridge-car-1280.webp" imagesrcset="assets/bridge-car-800.webp 800w, assets/bridge-car-1280.webp 1280w" imagesizes="100vw">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://crmntt.github.io/gta-iv-coop/#mod",
+      "name": "GTA IV Story Co-op",
+      "alternateName": ["GTA IV Coop", "GTA 4 Co-op Mod", "GTA IV Co-op Mod", "GTA IV Story Mode Co-op"],
+      "description": "A free, open-source mod for Grand Theft Auto IV on PC that lets several players play the story mode together. The host runs the missions; other players join the same world and see the same characters, cars, markers and cutscenes.",
+      "applicationCategory": "GameApplication",
+      "applicationSubCategory": "Game modification",
+      "operatingSystem": "Windows 10, Windows 11",
+      "url": "https://crmntt.github.io/gta-iv-coop/",
+      "downloadUrl": "https://github.com/crmntt/gta-iv-coop/releases/latest",
+      "installUrl": "https://github.com/crmntt/gta-iv-coop/releases/latest/download/GTAIVCoopSetup.exe",
+      "image": "https://crmntt.github.io/gta-iv-coop/og-image.jpg",
+      "screenshot": [
+        "https://crmntt.github.io/gta-iv-coop/assets/bridge-car.jpg",
+        "https://crmntt.github.io/gta-iv-coop/assets/street-two.jpg",
+        "https://crmntt.github.io/gta-iv-coop/assets/cut-host.jpg"
+      ],
+      "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "codeRepository": "https://github.com/crmntt/gta-iv-coop",
+      "author": { "@type": "Person", "name": "crmntt", "url": "https://github.com/crmntt" }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        { "@type": "Question", "name": "Can you play the GTA IV story mode in co-op?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Not in the original game, but GTA IV Story Co-op adds it. One player hosts and plays the missions, friends join the same Liberty City and see the same mission characters, cars, markers and cutscenes." } },
+        { "@type": "Question", "name": "Is GTA IV Story Co-op free?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. It is free and open source under the GNU GPL v3. Every player needs their own copy of GTA IV." } },
+        { "@type": "Question", "name": "Does it work with GTA IV: The Complete Edition on Steam?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes. The mod runs on game version 1.0.8.0; the installer downgrades a Steam Complete Edition copy for you and keeps a backup so you can restore it." } },
+        { "@type": "Question", "name": "How many players can play GTA IV co-op together?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Up to 16 players in one game. Everyone plays as Niko." } },
+        { "@type": "Question", "name": "How do I join a friend's game?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Open the phone in game, pick Menu, then Co-op, then Join a game and type the host's 6-digit room code. You can also join by IP address from the launcher." } },
+        { "@type": "Question", "name": "Will co-op mess up my save?",
+          "acceptedAnswer": { "@type": "Answer", "text": "No. Only the host's story moves forward and the host saves as normal. Players who join can't save while connected, so their own save stays clean." } }
+      ]
+    }
+  ]
+}
+</script>
+
+<style>
+:root{
+  --asphalt:#0d0e10; --night:#14161a; --slab:#1b1e23; --line:#2a2e35;
+  --paper:#ece6da; --dim:#a7a49d; --concrete:#7d828b;
+  --sodium:#ffb02e; --sodium-2:#ff8a1f; --steel:#7fb6c9;
+  --ph-bg:#5a6e6e; --ph-bar:#1e3232; --ph-hi:#283c3c; --ph-soft:#141e1e;
+  --display:"Big Shoulders Display", "Arial Narrow", sans-serif;
+  --body:"Barlow", system-ui, sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, monospace;
+  --max:1180px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--asphalt);color:var(--paper);font:400 18px/1.6 var(--body);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit}
+::selection{background:var(--sodium);color:#111}
+/* film grain over everything */
+body::after{content:"";position:fixed;inset:-50%;pointer-events:none;z-index:50;opacity:.07;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation:grain 1.2s steps(6) infinite}
+@keyframes grain{0%{transform:translate(0,0)}25%{transform:translate(-3%,2%)}50%{transform:translate(2%,-3%)}75%{transform:translate(-2%,-1%)}100%{transform:translate(1%,3%)}}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 28px}
+.kicker{font:700 13px/1 var(--mono);letter-spacing:.22em;text-transform:uppercase;color:var(--sodium)}
+h1,h2,h3{font-family:var(--display);font-weight:900;text-transform:uppercase;line-height:.92;letter-spacing:.01em}
+h2{font-size:clamp(44px,6.4vw,84px)}
+h3{font-size:30px;font-weight:700;letter-spacing:.02em}
+.lede{font-size:clamp(19px,2vw,22px);color:var(--dim);max-width:640px}
+
+/* nav */
+.nav{position:fixed;top:0;left:0;right:0;z-index:40;transition:background .3s,border-color .3s;border-bottom:1px solid transparent}
+.nav.solid{background:rgba(13,14,16,.88);backdrop-filter:blur(10px);border-color:var(--line)}
+.nav .wrap{display:flex;align-items:center;justify-content:space-between;height:68px}
+.brand{font:900 22px/1 var(--display);text-transform:uppercase;letter-spacing:.04em;text-decoration:none;display:flex;gap:10px;align-items:center}
+.brand b{color:var(--sodium)}
+.nav ul{display:flex;gap:28px;list-style:none;font:600 15px/1 var(--body);letter-spacing:.04em;text-transform:uppercase}
+.nav ul a{text-decoration:none;color:var(--dim);transition:color .2s}
+.nav ul a:hover{color:var(--paper)}
+.btn{display:inline-flex;align-items:center;gap:10px;font:700 15px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;text-decoration:none;padding:16px 22px;border:2px solid var(--sodium);transition:transform .15s,background .2s,color .2s}
+.btn.primary{background:var(--sodium);color:#14110a}
+.btn.primary:hover{background:#ffc35c;transform:translateY(-2px)}
+.btn.ghost{color:var(--paper);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--paper);transform:translateY(-2px)}
+.nav .btn{padding:11px 16px;font-size:13px}
+
+/* hero */
+.hero{position:relative;min-height:100svh;display:flex;align-items:flex-end;padding:140px 0 72px;isolation:isolate}
+.hero picture,.hero picture img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.hero picture img{filter:saturate(.85) contrast(1.05);transform:scale(1.04);animation:slowzoom 18s ease-out forwards}
+@keyframes slowzoom{to{transform:scale(1)}}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(180deg,rgba(13,14,16,.55) 0%,rgba(13,14,16,.15) 35%,rgba(13,14,16,.72) 68%,var(--asphalt) 100%),
+             radial-gradient(120% 80% at 85% 10%,rgba(255,176,46,.18),transparent 60%)}
+.hero h1{font-size:clamp(64px,12vw,176px);margin:18px 0 22px;text-shadow:0 6px 40px rgba(0,0,0,.45)}
+.hero h1 span{display:block;color:var(--sodium);-webkit-text-stroke:0}
+.hero .lede{color:#d6d0c4;margin-bottom:34px}
+.cta{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.facts{display:flex;flex-wrap:wrap;gap:10px 26px;margin-top:38px;font:500 14px/1.4 var(--mono);color:var(--dim);letter-spacing:.04em}
+.facts span::before{content:"■ ";color:var(--sodium);font-size:10px;vertical-align:2px}
+
+/* ticker */
+.ticker{border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--night);overflow:hidden;white-space:nowrap}
+.ticker div{display:inline-block;padding:16px 0;font:700 15px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--concrete);animation:tick 38s linear infinite}
+.ticker em{font-style:normal;color:var(--sodium);margin:0 22px}
+@keyframes tick{to{transform:translateX(-50%)}}
+
+section{padding:120px 0}
+.sec-head{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:end;margin-bottom:64px}
+.sec-head .lede{justify-self:end}
+
+/* features */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.feat{padding:34px 30px 38px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);position:relative;transition:background .25s}
+.feat:hover{background:var(--slab)}
+.feat .n{font:700 13px/1 var(--mono);color:var(--concrete);letter-spacing:.14em}
+.feat h3{margin:18px 0 12px}
+.feat p{color:var(--dim);font-size:17px}
+.feat:hover .n{color:var(--sodium)}
+
+/* split screens */
+.split{background:var(--night);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.screens{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.screen{position:relative;border:1px solid var(--line);background:#000;overflow:hidden}
+.screen figcaption{position:absolute;top:14px;left:14px;font:700 12px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;background:rgba(13,14,16,.82);padding:8px 10px;border-left:3px solid var(--sodium)}
+.vote{margin-top:30px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;font:500 15px/1.4 var(--mono);color:var(--dim)}
+.pips{display:flex;gap:8px}
+.pip{width:46px;height:12px;border:1px solid var(--concrete);transition:background .3s,border-color .3s}
+.pip.on{background:var(--sodium);border-color:var(--sodium)}
+.vote b{color:var(--paper);font-weight:700}
+
+/* phone */
+.phone-sec .wrap{display:grid;grid-template-columns:1.05fr .95fr;gap:80px;align-items:center}
+.steps-list{list-style:none;margin-top:34px;display:grid;gap:18px}
+.steps-list li{display:grid;grid-template-columns:72px 1fr;gap:18px;align-items:baseline;padding-bottom:18px;border-bottom:1px dashed var(--line)}
+.steps-list code{font:700 22px/1 var(--mono);color:var(--sodium)}
+.steps-list p{color:var(--dim)}
+.phone{width:300px;margin:0 auto;background:linear-gradient(160deg,#2b2f33,#0b0c0e 60%);border-radius:34px;padding:26px 20px 24px;box-shadow:0 40px 80px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px #000;position:relative}
+.phone::before{content:"";display:block;width:54px;height:6px;border-radius:3px;background:#050506;margin:0 auto 18px}
+.lcd{background:var(--ph-bg);height:290px;display:flex;flex-direction:column;font-family:var(--body);color:#0b1212;overflow:hidden;border:3px solid #050506}
+.lcd .top{background:var(--ph-bar);color:#e9efef;display:flex;justify-content:space-between;align-items:center;padding:6px 10px;font:600 15px/1 var(--body);letter-spacing:.04em}
+.lcd .bars{display:flex;gap:2px;align-items:flex-end}
+.lcd .bars i{width:3px;background:#e9efef;display:block}
+.lcd .rows{flex:1;padding:2px 0}
+.lcd .row{padding:6px 12px;font:500 19px/1.2 var(--body);cursor:pointer;user-select:none}
+.lcd .row.dim{color:#2a3c3c;cursor:default}
+.lcd .row.hi{background:var(--ph-hi);color:#f2f6f6}
+.lcd .soft{background:var(--ph-soft);display:flex;justify-content:space-between;padding:7px 12px;font:600 17px/1 var(--body);border-top:2px solid var(--ph-hi)}
+.lcd .soft .l{color:#22c55e} .lcd .soft .r{color:#ef4444}
+.lcd .msg{padding:10px 12px;font:500 16px/1.35 var(--body)}
+.lcd .big{font:700 26px/1.1 var(--mono);letter-spacing:.06em;color:#071010;padding:2px 12px}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+.keys button{background:#111316;color:#d9dde2;border:1px solid #23272c;border-radius:10px;padding:10px 0 8px;font:600 20px/1 var(--body);cursor:pointer;transition:background .12s,transform .08s}
+.keys button small{display:block;font:500 9px/1 var(--mono);letter-spacing:.14em;color:#6b7279;margin-top:4px}
+.keys button:hover{background:#1a1d21}
+.keys button:active{transform:scale(.96)}
+.keys .call{color:#22c55e;font-size:16px} .keys .end{color:#ef4444;font-size:16px}
+.phone-hint{text-align:center;font:500 13px/1.4 var(--mono);color:var(--concrete);margin-top:18px}
+
+/* gallery */
+.duo{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;align-items:stretch}
+.duo figure{border:1px solid var(--line);overflow:hidden;background:#000}
+.duo img{width:100%;height:100%;object-fit:cover;transition:transform .6s}
+.duo figure:hover img{transform:scale(1.03)}
+.duo figcaption{font:500 14px/1.4 var(--mono);color:var(--dim);padding:14px 16px;background:var(--night);border-top:1px solid var(--line)}
+
+/* install */
+.install{background:var(--sodium);color:#15110a}
+.install .kicker{color:#15110a}
+.install .lede{color:#3d3220}
+.install ol{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:56px;border-top:2px solid #15110a}
+.install li{padding:30px 28px 10px 0;border-right:2px solid #15110a;margin-right:28px;counter-increment:s}
+.install li:last-child{border-right:0}
+.install li::before{content:"0" counter(s);font:900 64px/1 var(--display);display:block;margin-bottom:14px}
+.install li h3{font-size:28px;margin-bottom:10px}
+.install li p{color:#3d3220;font-size:17px}
+.install .btn.primary{background:#15110a;color:var(--sodium);border-color:#15110a}
+.install .btn.primary:hover{background:#2a2216}
+.install .btn.ghost{color:#15110a;border-color:#15110a}
+.install code{font:700 15px/1 var(--mono);background:rgba(0,0,0,.1);padding:2px 6px}
+.req{margin-top:46px;display:flex;flex-wrap:wrap;gap:12px 30px;font:600 14px/1.4 var(--mono);letter-spacing:.04em}
+
+/* faq */
+.faq{max-width:900px}
+.faq details{border-bottom:1px solid var(--line)}
+.faq summary{list-style:none;cursor:pointer;padding:26px 50px 26px 0;position:relative;font:700 clamp(22px,2.6vw,30px)/1.15 var(--display);text-transform:uppercase;letter-spacing:.01em}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";position:absolute;right:6px;top:22px;font:500 34px/1 var(--mono);color:var(--sodium);transition:transform .25s}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq details p{color:var(--dim);padding:0 0 28px;max-width:760px}
+
+footer{border-top:1px solid var(--line);padding:56px 0 70px;color:var(--concrete);font-size:15px}
+footer .wrap{display:grid;grid-template-columns:1.2fr 1fr;gap:40px}
+footer nav{display:flex;flex-wrap:wrap;gap:12px 26px;justify-content:flex-end;font:600 14px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase}
+footer nav a{text-decoration:none;color:var(--dim)} footer nav a:hover{color:var(--sodium)}
+footer .legal{grid-column:1/-1;font-size:13px;line-height:1.6;border-top:1px dashed var(--line);padding-top:24px}
+
+/* reveal */
+.js .rv{opacity:0;transform:translateY(26px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.7,.2,1)}
+.js .rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.js .rv{opacity:1;transform:none}}
+
+@media (max-width:960px){
+  .nav ul{display:none}
+  .sec-head,.phone-sec .wrap,.duo,footer .wrap{grid-template-columns:1fr}
+  .sec-head .lede{justify-self:start}
+  .grid{grid-template-columns:1fr 1fr}
+  .install ol{grid-template-columns:1fr}
+  .install li{border-right:0;border-bottom:2px solid #15110a;margin-right:0;padding-bottom:26px}
+  footer nav{justify-content:flex-start}
+  section{padding:90px 0}
+}
+@media (max-width:620px){
+  body{font-size:17px}
+  .wrap{padding:0 20px}
+  .grid,.screens{grid-template-columns:1fr}
+  .nav .btn{display:none}
+}
+</style>
+</head>
+<body>
+
+<header class="nav" id="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="GTA IV Story Co-op home">GTA IV <b>Story Co-op</b></a>
+    <ul>
+      <li><a href="#features">Features</a></li>
+      <li><a href="#phone">How to join</a></li>
+      <li><a href="#install">Install</a></li>
+      <li><a href="#faq">FAQ</a></li>
+      <li><a href="https://github.com/crmntt/gta-iv-coop">GitHub</a></li>
+    </ul>
+    <a class="btn primary" href="https://github.com/crmntt/gta-iv-coop/releases/latest">Download</a>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" aria-labelledby="h1">
+    <picture>
+      <source type="image/webp" srcset="assets/bridge-car-800.webp 800w, assets/bridge-car-1280.webp 1280w" sizes="100vw">
+      <img src="assets/bridge-car.jpg" width="1280" height="720" alt="GTA IV co-op: the host sits in a car while the second player stands on the pavement, the Broker Bridge in the afternoon sun behind them" fetchpriority="high">
+    </picture>
+    <div class="wrap">
+      <p class="kicker">Free mod · Grand Theft Auto IV · PC</p>
+      <h1 id="h1">GTA IV <span>Story Co-op</span></h1>
+      <p class="lede">Play the whole GTA IV story mode with your friends. The host plays the missions; everyone else joins the same Liberty City, rides along, fights alongside and watches the same cutscenes.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/crmntt/gta-iv-coop/releases/latest/download/GTAIVCoopSetup.exe">↓ Download the installer</a>
+        <a class="btn ghost" href="https://github.com/crmntt/gta-iv-coop">Source on GitHub</a>
+      </div>
+      <div class="facts">
+        <span>Up to 16 players</span><span>Steam Complete Edition</span><span>Auto-updates</span><span>Open source · GPLv3</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="ticker" aria-hidden="true"><div>
+    Shared missions <em>/</em> Cutscenes in sync <em>/</em> Vote to skip <em>/</em> Ride along <em>/</em> Same traffic <em>/</em> Enemies aim at the right player <em>/</em> Host's GPS route <em>/</em> No pause freezes <em>/</em> Join by phone <em>/</em>
+    Shared missions <em>/</em> Cutscenes in sync <em>/</em> Vote to skip <em>/</em> Ride along <em>/</em> Same traffic <em>/</em> Enemies aim at the right player <em>/</em> Host's GPS route <em>/</em> No pause freezes <em>/</em> Join by phone <em>/</em>
+  </div></div>
+
+  <section id="features" aria-labelledby="feat-h">
+    <div class="wrap">
+      <div class="sec-head rv">
+        <div><p class="kicker">What you share</p><h2 id="feat-h">One story.<br>Every screen.</h2></div>
+        <p class="lede">GTA IV never had story co-op. This mod adds it: the host decides, and every friend sees the same city, the same targets and the same scenes.</p>
+      </div>
+      <div class="grid">
+        <article class="feat rv"><span class="n">01 / MISSIONS</span><h3>The host's story</h3><p>Only the host runs the mission scripts. Friends get the same mission characters, cars, markers, text and dialogue, and objectives wait until everyone is close.</p></article>
+        <article class="feat rv"><span class="n">02 / CUTSCENES</span><h3>Watch together</h3><p>Cutscenes start on every game at once. Skipping is a vote: nobody skips a scene for the others.</p></article>
+        <article class="feat rv"><span class="n">03 / DRIVING</span><h3>Ride along</h3><p>Press G next to a friend's car to jump in as a passenger. Car physics come from the driver, so the ride is smooth, and the host's GPS route shows for everyone in the car.</p></article>
+        <article class="feat rv"><span class="n">04 / COMBAT</span><h3>Real firefights</h3><p>Enemies aim and fire at the player they're really attacking, react to hits and ragdoll the same way on every screen.</p></article>
+        <article class="feat rv"><span class="n">05 / WORLD</span><h3>Same street</h3><p>Traffic, pedestrians and police come from one game, so everyone sees the same cars at the same lights. Horn, radio, phone calls, cover and crouch are shared too.</p></article>
+        <article class="feat rv"><span class="n">06 / NO PAUSE</span><h3>Nobody freezes</h3><p>Opening the pause menu doesn't stop the game for everyone else. Up to 16 players, all as Niko.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="split" aria-labelledby="split-h">
+    <div class="wrap">
+      <div class="sec-head rv">
+        <div><p class="kicker">Cutscenes in sync</p><h2 id="split-h">Two PCs.<br>One scene.</h2></div>
+        <p class="lede">The host's cutscene plays on every screen. Click or press Space to vote; when everyone has voted, it ends for all of you at the same moment.</p>
+      </div>
+      <div class="screens rv">
+        <figure class="screen">
+          <picture><source type="image/webp" srcset="assets/cut-host-800.webp 800w, assets/cut-host-1280.webp 1280w" sizes="(max-width:620px) 100vw, 50vw"><img src="assets/cut-host.jpg" width="1280" height="720" loading="lazy" alt="Host's screen in GTA IV co-op: a mission cutscene with the vote-to-skip prompt"></picture>
+          <figcaption>Host · PC 1</figcaption>
+        </figure>
+        <figure class="screen">
+          <picture><source type="image/webp" srcset="assets/cut-client-800.webp 800w, assets/cut-client-1280.webp 1280w" sizes="(max-width:620px) 100vw, 50vw"><img src="assets/cut-client.jpg" width="1280" height="720" loading="lazy" alt="Second player's screen showing the same GTA IV cutscene at the same time"></picture>
+          <figcaption>Friend · PC 2</figcaption>
+        </figure>
+      </div>
+      <div class="vote rv" aria-live="polite">
+        <span>Skip vote</span>
+        <div class="pips"><span class="pip" id="pip1"></span><span class="pip" id="pip2"></span></div>
+        <span id="vote-text"><b>0/2</b> waiting for everyone</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="phone-sec" id="phone" aria-labelledby="phone-h">
+    <div class="wrap">
+      <div class="rv">
+        <p class="kicker">Host &amp; join from the phone</p>
+        <h2 id="phone-h">Dial in.<br>Ride out.</h2>
+        <p class="lede" style="margin-top:22px">No server browser, no menus outside the game. Niko's phone has a Co-op entry: host a game and you get a room code; your friends type it and appear next to you.</p>
+        <ul class="steps-list">
+          <li><code>2667</code><p><strong>C-O-O-P.</strong> Host a game. The phone shows your 6-digit room code.</p></li>
+          <li><code>######</code><p>Friends dial your room code (or pick <em>Menu → Co-op → Join a game</em>) and join.</p></li>
+          <li><code>53283</code><p><strong>L-E-A-V-E.</strong> Leave the game, or stop hosting.</p></li>
+        </ul>
+      </div>
+      <div class="rv">
+        <div class="phone" role="application" aria-label="Interactive demo of the Co-op menu on the in-game phone">
+          <div class="lcd" id="lcd"></div>
+          <div class="keys" id="keys"></div>
+        </div>
+        <p class="phone-hint">Try it: dial 2667, then press the green key.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="split" aria-labelledby="gal-h">
+    <div class="wrap">
+      <div class="sec-head rv">
+        <div><p class="kicker">In game</p><h2 id="gal-h">Liberty City,<br>with company.</h2></div>
+        <p class="lede">Real screenshots from two copies of the game running the mod. The other player is a separate character with their own controls, not a bot.</p>
+      </div>
+      <div class="duo rv">
+        <figure>
+          <picture><source type="image/webp" srcset="assets/street-two-800.webp 800w, assets/street-two-1280.webp 1280w" sizes="(max-width:960px) 100vw, 55vw"><img src="assets/street-two.jpg" width="1280" height="720" loading="lazy" alt="Two players standing together outside a car service in GTA IV co-op"></picture>
+          <figcaption>Two players on the same street, seen from the host's game.</figcaption>
+        </figure>
+        <figure>
+          <picture><source type="image/webp" srcset="assets/bridge-car-800.webp 800w, assets/bridge-car-1280.webp 1280w" sizes="(max-width:960px) 100vw, 45vw"><img src="assets/bridge-car.jpg" width="1280" height="720" loading="lazy" alt="The host in a car with a friend waiting on the pavement, ready to ride along"></picture>
+          <figcaption>The host's car, a friend about to hop in. Press G to ride along.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="install" id="install" aria-labelledby="inst-h">
+    <div class="wrap">
+      <p class="kicker">Install</p>
+      <h2 id="inst-h">Ready in three steps.</h2>
+      <ol>
+        <li class="rv"><h3>Download</h3><p>Get <code>GTAIVCoopSetup.exe</code> from the latest release on GitHub.</p></li>
+        <li class="rv"><h3>Run it</h3><p>Pick your GTA IV folder. It downgrades the game to 1.0.8.0 if needed (with a backup), installs the mod and adds a desktop shortcut.</p></li>
+        <li class="rv"><h3>Play</h3><p>Start "GTA IV Co-op". Host, join by room code or IP, or play solo. The launcher keeps the mod updated.</p></li>
+      </ol>
+      <div class="cta" style="margin-top:48px">
+        <a class="btn primary" href="https://github.com/crmntt/gta-iv-coop/releases/latest/download/GTAIVCoopSetup.exe">↓ GTAIVCoopSetup.exe</a>
+        <a class="btn ghost" href="https://github.com/crmntt/gta-iv-coop/releases">All releases</a>
+      </div>
+      <div class="req"><span>Windows 10 / 11</span><span>GTA IV: Complete Edition (Steam)</span><span>Each player owns the game</span><span>Over the internet: forward UDP 27960</span></div>
+    </div>
+  </section>
+
+  <section id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="sec-head rv"><div><p class="kicker">Questions</p><h2 id="faq-h">GTA IV co-op FAQ</h2></div></div>
+      <div class="faq">
+        <details class="rv"><summary>Can you play the GTA IV story mode in co-op?</summary><p>Not in the original game: its multiplayer has no story mode. GTA IV Story Co-op adds it. One player hosts and plays the missions; friends join the same Liberty City and see the same mission characters, cars, markers and cutscenes.</p></details>
+        <details class="rv"><summary>Is GTA IV Story Co-op free?</summary><p>Yes. It's free and open source under the GNU GPL v3. Every player needs their own copy of GTA IV.</p></details>
+        <details class="rv"><summary>Does it work with the Steam Complete Edition?</summary><p>Yes. The mod runs on game version 1.0.8.0, and the installer downgrades a Steam Complete Edition copy for you. It keeps a backup, so "Restore original game" puts everything back.</p></details>
+        <details class="rv"><summary>How many players can play together?</summary><p>Up to 16 in one game, all playing as Niko. The host relays everything, so only the host needs an open port when playing over the internet.</p></details>
+        <details class="rv"><summary>How do I join a friend's game?</summary><p>In game, open the phone and pick Menu → Co-op → Join a game, then type the host's 6-digit room code. You can also dial the code directly, or join by IP address from the launcher.</p></details>
+        <details class="rv"><summary>Will co-op mess up my save?</summary><p>No. Only the host's story moves forward, and the host saves as normal. Players who join can't save while connected, so their own save stays clean.</p></details>
+        <details class="rv"><summary>Is it the same as GTA IV's online multiplayer?</summary><p>No. It's a fan-made mod for the single-player story. It doesn't use Rockstar's online services and doesn't touch your Rockstar or Steam account.</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <div class="brand" style="margin-bottom:14px">GTA IV <b>Story Co-op</b></div>
+      <p>A free, open-source co-op mod for the Grand Theft Auto IV story mode on PC.</p>
+    </div>
+    <nav aria-label="Footer">
+      <a href="https://github.com/crmntt/gta-iv-coop/releases/latest">Download</a>
+      <a href="https://github.com/crmntt/gta-iv-coop">GitHub</a>
+      <a href="https://github.com/crmntt/gta-iv-coop/blob/main/docs/DEVELOPMENT.md">How it works</a>
+      <a href="https://github.com/crmntt/gta-iv-coop/issues">Report a bug</a>
+      <a href="https://github.com/crmntt/gta-iv-coop/blob/main/LICENSE">GPLv3</a>
+    </nav>
+    <p class="legal">Grand Theft Auto IV is made by Rockstar Games. GTA IV Story Co-op is a fan mod and is not affiliated with or endorsed by Rockstar Games or Take-Two Interactive. Screenshots were taken in game with the mod running. You need your own copy of the game.</p>
+  </div>
+</footer>
+
+<script>
+// nav background after scrolling
+const nav = document.getElementById('nav');
+const onScroll = () => nav.classList.toggle('solid', scrollY > 40);
+addEventListener('scroll', onScroll, { passive: true }); onScroll();
+
+// reveal on scroll
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .14 });
+document.querySelectorAll('.rv').forEach((el, i) => { el.style.transitionDelay = (i % 3) * 70 + 'ms'; io.observe(el); });
+
+// skip vote: 0/2 -> 1/2 -> 2/2 -> skipped, looping while visible
+(() => {
+  const p1 = document.getElementById('pip1'), p2 = document.getElementById('pip2'), t = document.getElementById('vote-text');
+  const states = [[0,0,'<b>0/2</b> waiting for everyone'],[1,0,'<b>1/2</b> you voted, waiting for your friend'],[1,1,'<b>2/2</b> everyone voted, skipping for both'],[0,0,'<b>Skipped</b> on both screens at once']];
+  let i = 0, timer = null;
+  const step = () => { const s = states[i++ % states.length]; p1.classList.toggle('on', !!s[0]); p2.classList.toggle('on', !!s[1]); t.innerHTML = s[2]; };
+  new IntersectionObserver(([e]) => { if (e.isIntersecting && !timer) { step(); timer = setInterval(step, 1700); } else if (!e.isIntersecting && timer) { clearInterval(timer); timer = null; } }).observe(t);
+})();
+
+// the phone demo
+(() => {
+  const lcd = document.getElementById('lcd'), keys = document.getElementById('keys');
+  let mode = 'solo', screen = 'menu', sel = 0, dial = '', room = '', note = '';
+  const clock = () => { const d = new Date(); return d.toLocaleDateString('en', { weekday: 'short' }).toUpperCase() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const rows = () => {
+    if (screen === 'join') return [['Type the room code', 0], [(dial || '') + '_', 'go']];
+    if (screen === 'players') return [['You', 0], ['Your friend', 0]];
+    if (mode === 'host') return [['Room code ' + room, 0], ['Players (2)', 'players'], ['Stop hosting', 'leave']];
+    if (mode === 'client') return [['Players (2)', 'players'], ['Leave the game', 'leave']];
+    return [['Host a game', 'host'], ['Join a game', 'join']];
+  };
+  const act = a => {
+    if (a === 'host') { mode = 'host'; room = String(100000 + Math.floor(Math.random() * 899999)); note = ''; sel = 1; }
+    else if (a === 'join') { screen = 'join'; dial = ''; sel = 1; }
+    else if (a === 'go') { if (dial.length === 6) { mode = 'client'; screen = 'menu'; sel = 0; note = 'Joined room ' + dial; dial = ''; } else note = 'A room code has 6 digits'; }
+    else if (a === 'leave') { mode = 'solo'; screen = 'menu'; sel = 0; note = 'Back to your own game'; }
+    else if (a === 'players') { screen = 'players'; sel = 0; }
+    draw();
+  };
+  const call = () => {
+    if (screen === 'join') return act('go');
+    if (dial === '2667') { dial = ''; return act('host'); }
+    if (dial === '53283') { dial = ''; return act('leave'); }
+    if (dial.length === 6) { mode = 'client'; note = 'Joined room ' + dial; dial = ''; screen = 'menu'; sel = 0; return draw(); }
+    if (!dial) { const r = rows()[sel]; if (r && r[1]) return act(r[1]); }
+    note = dial ? 'Nothing happens on ' + dial : ''; dial = ''; draw();
+  };
+  const back = () => {
+    if (dial) { dial = dial.slice(0, -1); return draw(); }
+    if (screen !== 'menu') { screen = 'menu'; sel = 0; return draw(); }
+    note = ''; draw();
+  };
+  function draw() {
+    const title = screen === 'join' ? 'Join a game' : screen === 'players' ? 'Players' : 'Co-op';
+    const rs = rows();
+    if (!rs[sel] || !rs[sel][1]) { const k = rs.findIndex(r => r[1]); if (k >= 0 && screen === 'menu') sel = k; }
+    let h = '<div class="top"><span>' + title + '</span><span class="bars"><i style="height:4px"></i><i style="height:7px"></i><i style="height:10px"></i><i style="height:13px"></i></span></div><div class="rows">';
+    if (dial && screen !== 'join') h += '<div class="msg">Dialing</div><div class="big">' + dial + '</div>';
+    else {
+      rs.forEach((r, i) => { h += '<div class="row' + (i === sel && screen !== 'players' ? ' hi' : '') + (r[1] ? '' : ' dim') + '" data-i="' + i + '">' + r[0] + '</div>'; });
+      if (note) h += '<div class="msg">' + note + '</div>';
+    }
+    h += '</div><div class="soft"><span class="l">' + (screen === 'join' || dial ? 'Call' : 'Select') + '</span><span class="r">Back</span></div>';
+    lcd.innerHTML = h;
+    lcd.querySelectorAll('.row').forEach(el => el.addEventListener('click', () => { const i = +el.dataset.i, r = rows()[i]; if (r && r[1]) { sel = i; act(r[1]); } }));
+  }
+  const labels = [['1', '.,'], ['2', 'abc'], ['3', 'def'], ['4', 'ghi'], ['5', 'jkl'], ['6', 'mno'], ['7', 'pqrs'], ['8', 'tuv'], ['9', 'wxyz'], ['call', ''], ['0', '+'], ['end', '']];
+  labels.forEach(([k, s]) => {
+    const b = document.createElement('button');
+    if (k === 'call') { b.className = 'call'; b.innerHTML = '&#9742;<small>call</small>'; b.setAttribute('aria-label', 'Call / select'); b.onclick = call; }
+    else if (k === 'end') { b.className = 'end'; b.innerHTML = '&#9746;<small>back</small>'; b.setAttribute('aria-label', 'Back'); b.onclick = back; }
+    else { b.innerHTML = k + '<small>' + s + '</small>'; b.onclick = () => { if (dial.length < 12) dial += k; note = ''; draw(); }; }
+    keys.appendChild(b);
+  });
+  addEventListener('keydown', e => {
+    if (!document.getElementById('phone').matches(':hover') && document.activeElement?.closest('#keys') == null) return;
+    if (/^[0-9]$/.test(e.key)) { if (dial.length < 12) dial += e.key; note = ''; draw(); }
+    else if (e.key === 'Enter') call();
+    else if (e.key === 'Backspace') { e.preventDefault(); back(); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { const rs = rows(); let i = sel; do { i += e.key === 'ArrowDown' ? 1 : -1; } while (rs[i] && !rs[i][1]); if (rs[i]) { sel = i; draw(); } e.preventDefault(); }
+  });
+  draw();
+})();
+</script>
+</body>
+</html>
