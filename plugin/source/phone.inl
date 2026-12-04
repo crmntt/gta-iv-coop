@@ -10,6 +10,7 @@
 namespace coop
 {
 	static bool Restart(bool reloadIni); // dllmain.cpp
+	static bool CoopMenuActive();         // phonemenu.inl
 
 	static const char* const kDialHost = "2667";
 	static const char* const kDialLeave = "53283";
@@ -98,7 +99,7 @@ namespace coop
 			if (e && use && g_dial.size() < 12) g_dial += char('0' + d);
 		}
 		if (KeyEdge(VK_BACK) && use && !g_dial.empty()) g_dial.pop_back();
-		if (KeyEdge(VK_RETURN) && use && !g_dial.empty()) { std::string n = g_dial; g_dial.clear(); Dialed(n); }
+		if (KeyEdge(VK_RETURN) && use && !g_dial.empty() && !CoopMenuActive()) { std::string n = g_dial; g_dial.clear(); Dialed(n); }
 
 		// tell the player what the network did
 		const NetStats& ns = NetGetStats();
@@ -137,7 +138,7 @@ namespace coop
 	{
 		if (now < g_phoneMsgUntil) Text(0.50f, 0.55f, 0.38f, g_phoneMsg, 255, 235, 120);
 		else if (g_phoneUp && (g_cfg.net.mode == NetMode::Off || g_cfg.net.mode == NetMode::Echo))
-			Text(0.50f, 0.55f, 0.30f, "Co-op: dial 2667 to host, or a friend's room code to join", 200, 220, 255);
+			Text(0.50f, 0.55f, 0.30f, "Co-op: Menu > Co-op on the phone, or dial 2667 to host / a room code to join", 200, 220, 255);
 		if (g_phoneUp && !g_dial.empty())
 		{
 			char line[64]; std::snprintf(line, sizeof line, "dialing %s", g_dial.c_str());

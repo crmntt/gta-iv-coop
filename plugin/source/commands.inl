@@ -235,6 +235,9 @@ namespace coop
 		else if (c == "gsnap") CmdGlobSnap();
 		else if (c == "dial") { std::string n; in >> n; Dialed(n); }   // as if typed on the phone + Enter
 		else if (c == "phone") CmdPhone();
+		else if (c == "phonekey") CmdPhoneKey(in);
+		else if (c == "phonescale") CmdPhoneScale(in);
+		else if (c == "phonetype") CmdPhoneType(in);
 		else if (c == "gdiff") CmdGlobDiff();
 		else if (c == "camlog") { g_camLog = !g_camLog; Log("cmd: camlog %d", (int)g_camLog); }
 		else if (c == "trace") { std::string f; in >> f; if (f == "off") f.clear(); for (auto& ch : f) ch = (char)tolower(ch); g_traceFilter = f; Log("cmd: trace filter now '%s' (tracer %s)", f.c_str(), g_traceInstalled ? "installed" : "not installed - set trace_natives in the ini"); }

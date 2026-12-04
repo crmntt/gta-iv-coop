@@ -114,6 +114,7 @@ To uninstall, run the setup again and click **Restore original game**. It puts b
 
 | Key / action | What it does |
 | --- | --- |
+| Phone **Menu → Co-op** | Host a game, join one with a room code, see the players, or leave |
 | Dial **2667** (C-O-O-P) on the phone | Host a game and show a room code |
 | Dial the **room code** on the phone | Join that game |
 | Dial **53283** (L-E-A-V-E) on the phone | Leave, or stop hosting |
@@ -170,6 +171,7 @@ How everything works inside, and the test commands, are in [docs/DEVELOPMENT.md]
 - [x] Hosting and joining from the in-game phone, up to 16 players
 - [x] Launcher with automatic updates
 - [x] Host's GPS route and markers, horn, no-pause, real enemy targets, phone and cover
+- [x] A Co-op menu on the in-game phone
 - [ ] NPC idle animations (drinking, smoking and so on)
 - [ ] Controller buttons for the cutscene skip vote
 - [ ] A public lobby, so room codes work over the internet without port forwarding

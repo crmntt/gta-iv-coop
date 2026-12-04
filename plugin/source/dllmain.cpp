@@ -40,6 +40,8 @@ namespace coop
 		bool debug = true;
 		bool showOverlay = false;  // F10: the status / debug texts (gameplay prompts always show)
 		bool gate = true;          // step 4: mission objectives wait for every player
+		bool phoneMenu = true;          // the phone's Multiplayer entry becomes the co-op menu (phonemenu.inl)
+		float phoneTextW = 1.55f, phoneTextH = 1.007f; // text size on the phone screen
 		bool keepRunningPaused = true; // co-op: the pause menu doesn't stop the game (everyone else's world runs on yours)
 		float gateRadius = 30.f;   // how close the others must be to the objective
 		float gateMaxSize = 12.f;  // only checks smaller than this count as objectives (bigger ones are "don't leave" leashes)
@@ -359,6 +361,7 @@ namespace coop
 		g_cfg.showOverlay = num("show_overlay", 0) != 0;
 		g_cfg.gate = num("objective_gate", 1) != 0;
 		g_cfg.keepRunningPaused = num("keep_running_when_paused", 1) != 0;
+		g_cfg.phoneMenu = num("phone_menu", 1) != 0;
 		g_cfg.gateRadius = (float)num("objective_radius", 30);
 		g_cfg.gateMaxSize = (float)num("objective_max_size", 12);
 		g_cfg.cutWaitMs = num("cutscene_wait_ms", 10000);
@@ -1148,6 +1151,7 @@ namespace coop
 #include "cutscenes.inl"
 #include "story.inl"
 #include "phone.inl"
+#include "phonemenu.inl"
 #include "appearance.inl"
 #include "extras.inl"
 #include "commands.inl"
@@ -1324,6 +1328,7 @@ namespace coop
 		mark("UpdateExtras"); UpdateExtras(now, me);
 		}
 		mark("UpdatePhone"); UpdatePhone(now);
+		mark("UpdateCoopMenu"); UpdateCoopMenu(now);
 		mark("DrawOverlay"); DrawOverlay(now);
 		mark("PollCommands"); if (g_me) PollCommands(now);
 		mark("between frames"); g_mainTid = GetCurrentThreadId(); InterlockedIncrement(&g_frames);

@@ -242,12 +242,12 @@ namespace coop
 	// The game finds a native's handler by hash in its command table ({hash, handler} next to each other).
 	// We look the handler up the official way, then find that table slot in memory and point it at our thunk.
 	// All requests are patched in one memory pass (about 2 s, once, at game start on the host).
-	struct NativeHookReq { uint32_t hash; NativeFn thunk; NativeFn* orig; const char* name; uint32_t fn; };
+	struct NativeHookReq { uint32_t hash; NativeFn thunk; NativeFn* orig; const char* name; uint32_t fn; bool tried; };
 	static std::vector<NativeHookReq> g_hookReqs;
 	static bool g_nativesHooked = false;
 	static uint8_t* g_nativeTableHitAddr = nullptr; // a patched slot inside the game's native table
 
-	static void AddNativeHook(uint32_t hash, NativeFn thunk, NativeFn* orig, const char* name) { g_hookReqs.push_back({ hash, thunk, orig, name, 0 }); }
+	static void AddNativeHook(uint32_t hash, NativeFn thunk, NativeFn* orig, const char* name) { g_hookReqs.push_back({ hash, thunk, orig, name, 0, false }); }
 
 	static int PatchTableSlots(uint8_t* skipLo, uint8_t* skipHi, uint8_t* stackLo, uint8_t* stackHi, uint8_t** firstHit)
 	{
@@ -257,19 +257,18 @@ namespace coop
 		for (int k = 0; k < (int)g_hookReqs.size(); k++)
 		{
 			auto& r = g_hookReqs[k];
-			if (!r.fn) continue;
+			if (!r.fn || *r.orig) continue;
 			count++; byFn.emplace(r.fn, k);
 			fmin = (std::min)(fmin, r.fn); fmax = (std::max)(fmax, r.fn);
 		}
-		MEMORY_BASIC_INFORMATION mbi;
-		for (uint8_t* p = (uint8_t*)0x10000; p < (uint8_t*)0x7FFE0000 && VirtualQuery(p, &mbi, sizeof mbi); p = (uint8_t*)mbi.BaseAddress + mbi.RegionSize)
+		// scans one memory region for {hash, handler} slots and patches them
+		auto scan = [&](const MEMORY_BASIC_INFORMATION& mbi)
 		{
-			if (patched == count) break;               // all found (they sit in one table)
-			if (mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS))) continue;
-			if (!(mbi.Protect & (PAGE_READWRITE | PAGE_EXECUTE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY))) continue;
+			if (mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS))) return;
+			if (!(mbi.Protect & (PAGE_READWRITE | PAGE_EXECUTE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY))) return;
 			uint8_t* b = (uint8_t*)mbi.BaseAddress; uint8_t* e = b + mbi.RegionSize;
-			if (b < skipHi && e > skipLo) continue;    // our own module
-			if (b < stackHi && e > stackLo) continue;  // our stack (locals hold the same numbers)
+			if (b < skipHi && e > skipLo) return;    // our own module
+			if (b < stackHi && e > stackLo) return;  // our stack (locals hold the same numbers)
 			uint32_t* w = (uint32_t*)b; size_t nw = mbi.RegionSize / 4;
 			for (size_t i = 1; i + 1 < nw; i++)
 			{
@@ -290,15 +289,24 @@ namespace coop
 					break;
 				}
 			}
-		}
+		};
+		MEMORY_BASIC_INFORMATION mbi;
+		// a later pass looks in the region of the table found last time first (scanning everything takes ~2 s)
+		void* hintBase = nullptr;
+		if (g_nativeTableHitAddr && VirtualQuery(g_nativeTableHitAddr, &mbi, sizeof mbi)) { hintBase = mbi.BaseAddress; scan(mbi); }
+		for (uint8_t* p = (uint8_t*)0x10000; patched < count && p < (uint8_t*)0x7FFE0000 && VirtualQuery(p, &mbi, sizeof mbi); p = (uint8_t*)mbi.BaseAddress + mbi.RegionSize)
+			if (mbi.BaseAddress != hintBase) scan(mbi);
 		return patched;
 	}
 
 	static void HookAllNatives()
 	{
-		if (g_nativesHooked) return;
+		// patches every request not tried yet: the phone menu's hooks at start (every game), the host's when hosting
+		bool pending = false;
+		for (auto& r : g_hookReqs) if (!r.tried) { pending = true; break; }
+		if (!pending) return;
 		g_nativesHooked = true;
-		for (auto& r : g_hookReqs) r.fn = CTheScripts::FindNativeAddress(r.hash);
+		for (auto& r : g_hookReqs) if (!r.tried) { r.tried = true; r.fn = CTheScripts::FindNativeAddress(r.hash); }
 		HMODULE self = nullptr;
 		GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)&HookAllNatives, &self);
 		IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)((uint8_t*)self + ((IMAGE_DOS_HEADER*)self)->e_lfanew);
@@ -310,10 +318,10 @@ namespace coop
 		int verified = 0;
 		for (auto& r : g_hookReqs)
 		{
-			if (!*r.orig) { if (g_hookReqs.size() < 200 && r.fn) Log("natives:   not hooked: %s (handler %08X)", r.name, r.fn); }
+			if (!*r.orig) { if (g_hookReqs.size() < 200 && r.fn && r.fn != (uint32_t)r.thunk) Log("natives:   not hooked: %s (handler %08X)", r.name, r.fn); }
 			else if (CTheScripts::FindNativeAddress(r.hash) == (uint32_t)r.thunk) verified++;
 		}
-		g_nativeTableHitAddr = first;
+		if (first) g_nativeTableHitAddr = first;
 		Log("natives: hooked %d of %d in %.0f ms (table near %p), lookup verified for %d", n, (int)g_hookReqs.size(), NowMs() - t0, first, verified);
 	}
 

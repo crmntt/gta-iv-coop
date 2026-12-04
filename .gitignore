@@ -20,3 +20,4 @@ GTAIVCoop_cmd*.txt
 .vs/
 Thumbs.db
 /dllmain.cpp
+tools/.ivkey

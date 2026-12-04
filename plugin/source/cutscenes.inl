@@ -335,7 +335,8 @@ namespace coop
 		bool host = g_cfg.net.mode == NetMode::Host;
 		if (host)
 		{
-			if (g_hookReqs.empty()) { RegisterLocateHooks(); RegisterCutsceneHooks(); RegisterStoryHooks(); RegisterTraceHooks(g_cfg.traceNatives); }
+			static bool hostHooks = false;
+			if (!hostHooks) { hostHooks = true; RegisterLocateHooks(); RegisterCutsceneHooks(); RegisterStoryHooks(); RegisterTraceHooks(g_cfg.traceNatives); }
 			HookAllNatives();
 			if (g_cfg.traceUnknown) { g_nativeTableHit = g_nativeTableHitAddr; TraceUnknownNatives(); }
 			if (!CutShared()) return;
