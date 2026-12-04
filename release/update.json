@@ -1,16 +1,16 @@
 {
-    "version":  "2026.12.04.1036",
+    "version":  "2026.12.04.1043",
     "protocol":  15,
-    "notes":  "New: a Co-op menu on the in-game phone (Menu \u003e Co-op): host, join with a room code, see the players, leave. The project is now licensed under GPLv3.",
+    "notes":  "Maintenance: the built files no longer include the developer\u0027s local folder path. No gameplay changes.",
     "files":  [
                   {
                       "name":  "GTAIVCoop.asi",
-                      "sha256":  "938b3be258dfbda9cef66931c4bf270a481a90846450ed78919bf873b3c0d371",
+                      "sha256":  "04f5fc3b3531a1a7b860dc9f21f5cbc888644d0c2139cb9ada2c3e51eab17ad2",
                       "size":  826368
                   },
                   {
                       "name":  "GTAIVCoopLauncher.exe",
-                      "sha256":  "5b021a650a0ede8bc2d9c158b6f518f0bb8ae550f7d4f4b71959d394fe78c482",
+                      "sha256":  "f5b1c371fef49e90750bf9e08e7d7c769925134a34bcb0a7fdcbf27464c17360",
                       "size":  18944
                   }
               ]
