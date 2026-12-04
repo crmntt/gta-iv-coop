@@ -5,7 +5,7 @@
 namespace coop
 {
 	constexpr uint32_t kMagic = 0x43564947; // "GIVC"
-	constexpr uint8_t kProtocolVersion = 14;
+	constexpr uint8_t kProtocolVersion = 15;
 	constexpr int kMaxPlayers = 16;
 	constexpr uint8_t kHostId = 0;
 	constexpr uint8_t kEchoId = 99;
@@ -32,6 +32,7 @@ namespace coop
 		PKT_PUNCH = 18,     // host -> a client the lobby announced: header only, opens the host's NAT/firewall for that address
 		PKT_PING = 19,      // header only: "still here" while this game is paused (save menu, pause menu), sent from a helper thread
 		PKT_EVENT = 20,     // anyone -> everyone: WorldHeader + events (extras.inl: thrown grenades / rockets, explosions, dropped weapons, knocked-over objects)
+		PKT_MARKERS = 21,   // host -> everyone: WorldHeader + MarkerEntry[count], the yellow ground markers the host's mission draws (objectives.inl)
 	};
 
 	enum CombatFlags : uint8_t
@@ -52,6 +53,7 @@ namespace coop
 		EF_EXITING = 1 << 3, // ped: getting out of that car right now
 		EF_RAGDOLL = 1 << 4, // ped: fallen over (physics), the copy goes ragdoll too
 		EF_ON_FIRE = 1 << 5, // ped: burning
+		EF_PHONE = 1 << 6,   // ped: on the mobile phone
 	};
 	constexpr int kCarDoors = 6;
 	constexpr int kMaxWorldPacket = 1200; // stay under typical MTU
@@ -60,6 +62,8 @@ namespace coop
 	{
 		SF2_RAGDOLL = 1 << 0, // our character is ragdolling (knocked over, thrown off a bike...)
 		SF2_ON_FIRE = 1 << 1, // our character is burning
+		SF2_PHONE = 1 << 2,   // our character has the phone out / at the ear
+		SF2_COVER = 1 << 3,   // our character is in cover
 	};
 
 	enum StateFlags : uint8_t
@@ -183,6 +187,8 @@ namespace coop
 		uint32_t weapon;           // peds: weapon in hand
 		uint8_t combatFlags;       // peds: CombatFlags
 		uint8_t combatPlayer;      // peds: player they're fighting (kNoPlayer = none)
+		uint8_t shotCount;         // peds: +1 per shot fired (copies fire when it changes)
+		uint32_t combatNetId;      // peds: the NPC (world id) they're fighting, when it isn't a player
 		uint8_t lock;              // cars: door lock status (locked cars get their window smashed)
 		uint8_t brokenWindows;     // cars: bit i = window i smashed
 		uint8_t doors[6];          // cars: how far each door is open, 0 shut .. 250 wide open (front L/R, rear L/R, bonnet, boot)
@@ -232,12 +238,21 @@ namespace coop
 		uint8_t kind;      // 0 spot, 1 car, 2 ped
 		uint8_t colour;
 		uint8_t display;
-		uint8_t pad;
+		uint8_t flags;     // BF_ROUTE: the GPS route leads to it
 		uint16_t sprite;
 		uint16_t pad2;
 		float scale;
 		float pos[3];
 	};
+	enum BlipFlags : uint8_t { BF_ROUTE = 1 };
+	struct MarkerEntry
+	{
+		float pos[3];      // centre (for a "flat" one only x/y count - it sits on the ground)
+		float size[3];     // the check's size per axis
+		uint8_t flat;      // 2D check: drawn on the ground
+		uint8_t pad[3];
+	};
+	constexpr int kMaxMarkers = 16;
 	struct GateInfo
 	{
 		float pos[3];      // the objective

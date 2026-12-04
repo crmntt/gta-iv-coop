@@ -31,7 +31,16 @@ namespace coop
 		S::SET_CHAR_HEALTH(p, kPuppetHealth);
 		unsigned int hp = 0; S::GET_CHAR_HEALTH(p, &hp);
 		r.baseHealth = hp; // may be clamped by the game; whatever it is, that's our baseline
-		r.weapon = 0; r.shotInit = false; r.inCombat = false;
+		r.weapon = 0; r.shotInit = false; r.inCombat = false; r.healthPeak = 0; r.aimTarget = 0;
+	}
+
+	// A copied NPC also takes the other copies' bullets (a remote player's copy shooting it, copies shooting each
+	// other): only for the look - the hit reaction / ragdoll plays here, the health comes back (CheckPuppetHit only
+	// reports hits by our own player) and the real one's owner decides who dies.
+	static void SetupNpcCopy(Remote& r)
+	{
+		SetupPuppet(r);
+		S::SET_CHAR_NOT_DAMAGED_BY_RELATIONSHIP_GROUP(r.ped, kPuppetGroup, false);
 	}
 
 	static void ProtectRealPed(Ped p)
@@ -116,7 +125,23 @@ namespace coop
 				hp_.attackerPlayer != kNoPlayer ? "our player" : "our npc");
 		}
 		if (!S::IS_CHAR_DEAD(r.ped)) S::SET_CHAR_HEALTH(r.ped, r.baseHealth);
+		else r.baseHealth = 0; // died here from our hit: reported once, the owner's result decides the rest
 		S::CLEAR_CHAR_LAST_WEAPON_DAMAGE(r.ped);
+	}
+
+	// A copied NPC shows the real one's health (the lock-on ring is coloured by health: a copy kept at full health
+	// looked green/"friendly" while the real one was nearly dead). Only changed when no hit of ours is waiting to be
+	// reported (its health is still the level we set). Max health follows the highest health the real one had.
+	static void MirrorHealth(Remote& r, unsigned int want)
+	{
+		if (!r.ped || !r.baseHealth || !want || S::IS_CHAR_DEAD(r.ped)) return;
+		if (want == r.baseHealth) return;
+		unsigned int hp = 0; S::GET_CHAR_HEALTH(r.ped, &hp);
+		if (hp != r.baseHealth) return;
+		if (want > r.healthPeak || !r.healthPeak) { r.healthPeak = want > 200 ? want : 200; S::SET_CHAR_MAX_HEALTH(r.ped, r.healthPeak); }
+		S::SET_CHAR_HEALTH(r.ped, want);
+		S::GET_CHAR_HEALTH(r.ped, &hp);
+		r.baseHealth = hp;
 	}
 
 	static void CheckAllPuppetHits()
@@ -145,6 +170,11 @@ namespace coop
 		S::DAMAGE_CHAR(victim, hp.amount, false);
 		if (S::IS_CHAR_DEAD(victim) || !attacker || hp.attackerPlayer == kNoPlayer) return;
 
+		// a mission character, or one already fighting, keeps what it's doing (the story script / its own AI decide:
+		// telling a mission enemy to run away made it stop attacking, like it changed sides)
+		CPed* vp = CPools::ms_pPedPool->GetAt(victim);
+		if ((vp && vp->m_nCreatedBy == kCreatedByMission) || S::IS_PED_IN_COMBAT(victim)) return;
+
 		// react like an NPC would: some fight back, some run
 		auto it = g_npcFights.find(victim);
 		if (it != g_npcFights.end() && it->second.until > NowMs()) { it->second.until = NowMs() + 15000.0; return; }
@@ -158,30 +188,138 @@ namespace coop
 	}
 
 	// ------------------------------------------------------------ what our NPCs are doing (sent in EntityState)
+	// Shots: IS_CHAR_SHOOTING is only true in the frame of a shot, and states go out ~20 times a second, so every
+	// frame we count the shots of our NPCs that are fighting; copies fire once per count step.
+	struct NpcShots { uint8_t count = 0; bool was = false; double at = 0; };
+	static std::unordered_map<int, NpcShots> g_npcShots;
+	struct NpcTarget { uint8_t player; double until; };
+	static std::unordered_map<int, NpcTarget> g_npcTargets; // our NPC -> the player it's after (kept 2 s: no flicker)
+	static double g_lastShotsClean = 0;
+
+	static bool IsGunWeapon(uint32_t w) { return w >= 7 && !IsThrownWeapon(w); } // 0 fists, 1-3 bat/cue/knife
+
+	static void CountNpcShots(double now)
+	{
+		if (NetGetStats().connectedPlayers == 0 && g_cfg.net.mode == NetMode::Host) return;
+		for (auto& kv : g_ownedPeds)
+		{
+			Ped p = kv.first;
+			if (!S::DOES_CHAR_EXIST(p) || S::IS_CHAR_DEAD(p)) continue;
+			auto it = g_npcShots.find(p);
+			if (it == g_npcShots.end() && !S::IS_PED_IN_COMBAT(p)) continue; // only fighters
+			bool s = S::IS_CHAR_SHOOTING(p);
+			NpcShots& n = g_npcShots[p];
+			if (s && (!n.was || now - n.at > 150.0)) { n.count++; n.at = now; if (n.count % 5 == 1) Log("our npc %d shoots (%u)", p, n.count); } // held trigger (automatic): a shot per 150 ms
+			n.was = s;
+		}
+		// whoever just hurt our player is after us (more reliable than where it faces)
+		static unsigned int lastHp = 0;
+		unsigned int hp = 0; S::GET_CHAR_HEALTH(g_me, &hp);
+		if (hp < lastHp)
+			if (CPed* me = CPools::ms_pPedPool->GetAt(g_me))
+				if (CEntity* who = me->m_pLastDamageEntity)
+					for (auto& kv : g_ownedPeds)
+						if (kv.second.ptr == (void*)who) { g_npcTargets[kv.first] = { NetGetStats().myId, now + 10000.0 }; break; }
+		lastHp = hp;
+		if (now - g_lastShotsClean > 5000.0)
+		{
+			g_lastShotsClean = now;
+			for (auto it = g_npcShots.begin(); it != g_npcShots.end();) it = g_ownedPeds.count(it->first) ? std::next(it) : g_npcShots.erase(it);
+			for (auto it = g_npcTargets.begin(); it != g_npcTargets.end();) it = it->second.until < now ? g_npcTargets.erase(it) : std::next(it);
+		}
+	}
+
+	// Which player an NPC in a fight is after: the one most in front of it (it faces / aims at its target), else
+	// the closest. Mission enemies fight with their own AI, which we can't ask for its target.
+	static uint8_t GuessNpcTarget(Ped p, const V3& pos, uint8_t current)
+	{
+		float h = 0; S::GET_CHAR_HEADING(p, &h);
+		float rad = h * 3.14159265f / 180.f;
+		V3 fwd(-std::sin(rad), std::cos(rad), 0);
+		uint8_t best = kNoPlayer, nearest = kNoPlayer; float bestDot = 0.6f, nearD = 30.f;
+		auto consider = [&](uint8_t id, const V3& at)
+		{
+			V3 d = at - pos; d.z = 0; float len = d.Len();
+			if (len > 90.f || len < 0.01f) return;
+			float dot = (d.x * fwd.x + d.y * fwd.y) / len;
+			if (id == current) dot += 0.5f; // keep the one it had unless another is clearly more in front
+			if (dot > bestDot) { bestDot = dot; best = id; }
+			if (len < nearD) { nearD = len; nearest = id; }
+		};
+		float x, y, z; S::GET_CHAR_COORDINATES(g_me, &x, &y, &z); consider(NetGetStats().myId, V3(x, y, z));
+		for (int i = 0; i < 256; i++)
+			if (g_remotes[i].active && !g_remotes[i].interp.Empty()) consider((uint8_t)i, V3(g_remotes[i].interp.Newest().pos));
+		return best != kNoPlayer ? best : nearest;
+	}
+
+	// The character an NPC is really fighting, read from its intelligence (GTAIV 1.0.8, found 2026-12-04 with the
+	// `findtarget` scan: an enemy placed next to the host but told to attack the client pointed at the client's copy
+	// here, while intel+0x168/+0x1A8 just hold the nearest character):
+	//   CPed+0x224 -> intelligence; +0x50 -> active task, whose +0x3C and +0x40 = target (combat task);
+	//   +0x2E0 -> targeting data, +0x14 = target.
+	static bool SafeU32(uint32_t addr, uint32_t& v) { __try { v = *(const uint32_t*)addr; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+	static bool PtrOk(uint32_t v) { return v >= 0x10000 && v < 0x7FFF0000 && (v & 3) == 0; }
+	// a CPed* -> player id or a world id (0/kNoPlayer = not one we know)
+	static bool IdentifyPed(uint32_t ptr, uint8_t& player, uint32_t& netId)
+	{
+		player = kNoPlayer; netId = 0;
+		if (!ptr) return false;
+		if (ptr == (uint32_t)CPools::ms_pPedPool->GetAt(g_me)) { player = NetGetStats().myId; return true; }
+		for (int i = 0; i < 256; i++)
+			if (g_remotes[i].active && g_remotes[i].ped && ptr == (uint32_t)CPools::ms_pPedPool->GetAt(g_remotes[i].ped)) { player = (uint8_t)i; return true; }
+		for (auto& kv : g_ownedPeds) if ((uint32_t)kv.second.ptr == ptr) { netId = kv.second.netId; return true; }
+		for (auto& kv : g_proxies)
+			if (kv.second.kind == EK_PED && kv.second.puppet.ped && ptr == (uint32_t)CPools::ms_pPedPool->GetAt(kv.second.puppet.ped)) { netId = kv.first; return true; }
+		return false;
+	}
+	static bool RealNpcTarget(Ped p, uint8_t& player, uint32_t& netId)
+	{
+		CPed* cp = CPools::ms_pPedPool->GetAt(p);
+		uint32_t intel = 0, task = 0, a = 0, b = 0, tgt = 0;
+		if (!cp || !SafeU32((uint32_t)cp + 0x224, intel) || !PtrOk(intel)) return false;
+		if (SafeU32(intel + 0x50, task) && PtrOk(task) && SafeU32(task + 0x3C, a) && SafeU32(task + 0x40, b) && a == b && PtrOk(a) && a != (uint32_t)cp)
+			if (IdentifyPed(a, player, netId)) return true;
+		if (SafeU32(intel + 0x2E0, tgt) && PtrOk(tgt) && SafeU32(tgt + 0x14, a) && PtrOk(a) && a != (uint32_t)cp)
+			if (IdentifyPed(a, player, netId)) return true;
+		return false;
+	}
+
 	static void FillNpcCombat(Ped p, EntityState& e, const V3& pos)
 	{
 		unsigned int w = 0; S::GET_CURRENT_CHAR_WEAPON(p, &w); e.weapon = w;
-		if (S::IS_CHAR_IN_MELEE_COMBAT(p)) e.combatFlags |= CF_MELEE;
+		bool dead = S::IS_CHAR_DEAD(p);
+		bool melee = !dead && S::IS_CHAR_IN_MELEE_COMBAT(p), fighting = !dead && S::IS_PED_IN_COMBAT(p);
+		if (melee) e.combatFlags |= CF_MELEE;
 		if (S::IS_CHAR_SHOOTING(p)) e.combatFlags |= CF_SHOOT;
-		e.combatPlayer = kNoPlayer;
+		if (fighting && IsGunWeapon(w)) e.combatFlags |= CF_AIM;
+		auto sh = g_npcShots.find(p);
+		e.shotCount = sh != g_npcShots.end() ? sh->second.count : 0;
+		e.combatPlayer = kNoPlayer; e.combatNetId = 0;
+		if (dead) return;
+		if (fighting || e.combatFlags)
+		{
+			uint8_t pl; uint32_t nid;
+			if (RealNpcTarget(p, pl, nid))
+			{
+				e.combatPlayer = pl; e.combatNetId = nid;
+				if (pl != kNoPlayer) g_npcTargets[p] = { pl, NowMs() + 2000.0 };
+				return;
+			}
+		}
 
 		auto it = g_npcFights.find(p);
 		if (it != g_npcFights.end())
 		{
-			if (it->second.until > NowMs() && !S::IS_CHAR_DEAD(p)) { e.combatPlayer = it->second.player; return; }
+			if (it->second.until > NowMs()) { e.combatPlayer = it->second.player; return; }
 			g_npcFights.erase(it);
 		}
-		if (!e.combatFlags) return;
-		// fighting on its own (e.g. attacking our player): pick the closest player character
-		float best = 20.f;
-		float x, y, z; S::GET_CHAR_COORDINATES(g_me, &x, &y, &z);
-		if ((V3(x, y, z) - pos).Len() < best) { best = (V3(x, y, z) - pos).Len(); e.combatPlayer = NetGetStats().myId; }
-		for (int i = 0; i < 256; i++)
-		{
-			if (!g_remotes[i].active || g_remotes[i].interp.Empty()) continue;
-			float d = (V3(g_remotes[i].interp.Newest().pos) - pos).Len();
-			if (d < best) { best = d; e.combatPlayer = (uint8_t)i; }
-		}
+		if (!e.combatFlags && !fighting) return;
+		double now = NowMs();
+		auto t = g_npcTargets.find(p);
+		if (t != g_npcTargets.end() && t->second.until > now) { e.combatPlayer = t->second.player; return; }
+		uint8_t target = GuessNpcTarget(p, pos, t != g_npcTargets.end() ? t->second.player : kNoPlayer);
+		if (target != kNoPlayer) g_npcTargets[p] = { target, now + 2000.0 };
+		e.combatPlayer = target;
 	}
 
 	// ------------------------------------------------------------ puppets acting out combat
@@ -190,13 +328,41 @@ namespace coop
 	{
 		Remote& r = p.puppet;
 		GiveWeapon(r.ped, p.last.weapon, r.weapon);
-		if (p.last.combatPlayer == kNoPlayer)
+		if (!r.shotInit) { r.lastShot = p.last.shotCount; r.shotInit = true; }
+		bool shot = p.last.shotCount != r.lastShot;
+		r.lastShot = p.last.shotCount;
+		if (p.last.combatPlayer == kNoPlayer && !p.last.combatNetId)
 		{
-			if (r.inCombat) { r.inCombat = false; S::CLEAR_CHAR_TASKS(r.ped); r.moveState = -1; }
+			if (r.inCombat) { r.inCombat = false; S::CLEAR_CHAR_TASKS(r.ped); r.moveState = -1; r.aimTarget = 0; }
 			return false;
 		}
-		Ped target = PedForTarget(0, p.last.combatPlayer);
+		Ped target = PedForTarget(p.last.combatPlayer == kNoPlayer ? p.last.combatNetId : 0, p.last.combatPlayer);
 		if (!target || !S::DOES_CHAR_EXIST(target)) return false;
+		// guns: aim at the player the real one is after and fire when it fires (its own combat AI here ran around
+		// and shot whenever it liked, so nobody could tell who it was shooting at)
+		if (IsGunWeapon(p.last.weapon) && !(p.last.combatFlags & CF_MELEE))
+		{
+			float tx, ty, tz; S::GET_CHAR_COORDINATES(target, &tx, &ty, &tz);
+			V3 aim(tx, ty, tz + 0.3f);
+			if (shot && (r.lastShot % 5) == 0) Log("copy of npc %08X: shot %u at player %d", p.last.netId, r.lastShot, p.last.combatPlayer);
+			if (shot) { float j = (float)((r.lastShot * 37) % 11 - 5) * 0.12f; S::FIRE_PED_WEAPON(r.ped, aim.x + j, aim.y - j, aim.z + j * 0.5f); }
+			if (s.vel.Len2D() > 1.2f)
+			{
+				// running while shooting: walk like the real one, the shots still come
+				if (r.inCombat) { r.inCombat = false; S::CLEAR_CHAR_TASKS(r.ped); r.moveState = -1; r.aimTarget = 0; }
+				return false;
+			}
+			if (!r.inCombat || now - r.lastCombatTask > 1500.0 || r.aimTarget != target)
+			{
+				if (r.aimTarget != target) Log("copy of npc %08X: aims at %s %d/%08X (weapon %u)", p.last.netId, p.last.combatPlayer != kNoPlayer ? "player" : "npc", p.last.combatPlayer, p.last.combatNetId, p.last.weapon);
+				S::TASK_AIM_GUN_AT_CHAR(r.ped, target, 2500);
+				r.inCombat = true; r.lastCombatTask = now; r.moveState = -1; r.aimTarget = target;
+			}
+			float x, y, z; S::GET_CHAR_COORDINATES(r.ped, &x, &y, &z);
+			if ((s.pos - V3(x, y, z)).Len() > 1.5f) S::SET_CHAR_COORDINATES_NO_OFFSET(r.ped, s.pos.x, s.pos.y, s.pos.z);
+			r.what = shot ? "shooting" : "aiming";
+			return true;
+		}
 		if (!r.inCombat || now - r.lastCombatTask > 3000.0)
 		{
 			S::TASK_COMBAT(r.ped, target);
@@ -265,23 +431,39 @@ namespace coop
 			}
 			r.inCombat = false; S::CLEAR_CHAR_TASKS(r.ped); r.moveState = -1; r.what = "";
 		}
+		// the character the player is locked on / aiming at (if any): aim and shoot at it rather than at the camera point
+		Ped aimed = 0;
+		if ((st.combatFlags & (CF_AIM | CF_SHOOT)) && (st.meleeNetId || st.meleePlayer != kNoPlayer))
+		{
+			aimed = PedForTarget(st.meleeNetId, st.meleePlayer);
+			if (aimed == r.ped || (aimed && !S::DOES_CHAR_EXIST(aimed))) aimed = 0;
+		}
+		V3 aim(st.aim[0], st.aim[1], st.aim[2]);
+		if (aimed) { float x, y, z; S::GET_CHAR_COORDINATES(aimed, &x, &y, &z); aim = V3(x, y, z + 0.4f); }
 		if ((st.combatFlags & (CF_AIM | CF_SHOOT)) && s.vel.Len2D() > 1.0f)
 		{
 			// aiming / shooting on the move: walk normally (the aim task stands still and got pulled along every
 			// 1.5 m - on other screens the player looked like they were teleporting)
-			if (shot && !IsThrownWeapon(st.weapon)) S::FIRE_PED_WEAPON(r.ped, st.aim[0], st.aim[1], st.aim[2]); // thrown things come from extras.inl
+			if (shot && !IsThrownWeapon(st.weapon)) S::FIRE_PED_WEAPON(r.ped, aim.x, aim.y, aim.z); // thrown things come from extras.inl
 			if (r.inCombat) { r.inCombat = false; S::CLEAR_CHAR_TASKS(r.ped); r.moveState = -1; }
 			return false;
 		}
 		if (st.combatFlags & (CF_AIM | CF_SHOOT))
 		{
-			if (shot && !IsThrownWeapon(st.weapon)) S::FIRE_PED_WEAPON(r.ped, st.aim[0], st.aim[1], st.aim[2]); // thrown things come from extras.inl
-			// re-task only when the aim moved or the task is running out (restarting it restarts the raise-gun animation)
-			V3 aim(st.aim[0], st.aim[1], st.aim[2]);
-			if (!r.inCombat || now - r.lastCombatTask > 1500.0 || (aim - r.lastAim).Len() > 3.f)
+			if (shot && !IsThrownWeapon(st.weapon)) S::FIRE_PED_WEAPON(r.ped, aim.x, aim.y, aim.z); // thrown things come from extras.inl
+			// re-task only when the target / aim moved or the task is running out (restarting it restarts the raise-gun animation)
+			if (aimed)
+			{
+				if (!r.inCombat || now - r.lastCombatTask > 1500.0 || aimed != r.aimTarget)
+				{
+					S::TASK_AIM_GUN_AT_CHAR(r.ped, aimed, 2500);
+					r.inCombat = true; r.lastCombatTask = now; r.moveState = -1; r.aimTarget = aimed; r.lastAim = aim;
+				}
+			}
+			else if (!r.inCombat || now - r.lastCombatTask > 1500.0 || (aim - r.lastAim).Len() > 3.f || r.aimTarget)
 			{
 				S::TASK_AIM_GUN_AT_COORD(r.ped, aim.x, aim.y, aim.z, 2500);
-				r.inCombat = true; r.lastCombatTask = now; r.moveState = -1; r.lastAim = aim;
+				r.inCombat = true; r.lastCombatTask = now; r.moveState = -1; r.lastAim = aim; r.aimTarget = 0;
 			}
 			float x, y, z; S::GET_CHAR_COORDINATES(r.ped, &x, &y, &z);
 			if ((s.pos - V3(x, y, z)).Len() > 1.5f) S::SET_CHAR_COORDINATES_NO_OFFSET(r.ped, s.pos.x, s.pos.y, s.pos.z);
@@ -327,6 +509,23 @@ namespace coop
 		st.aim[2] = cz + std::sin(pitch) * 40.f;
 
 		st.meleeNetId = 0; st.meleePlayer = kNoPlayer;
+		// lock-on / free-aim target (sent in the melee target fields: "the character we're going for"), so the
+		// copy on other screens aims and shoots at that character instead of at a point along our camera
+		if (st.combatFlags & (CF_AIM | CF_MELEE))
+		{
+			V3 mePos(st.pos);
+			auto aimedAt = [&](Ped p) {
+				if (!p || !S::DOES_CHAR_EXIST(p)) return false;
+				float x, y, z; S::GET_CHAR_COORDINATES(p, &x, &y, &z);
+				if ((V3(x, y, z) - mePos).Len() > 80.f) return false;
+				return S::IS_PLAYER_TARGETTING_CHAR(player, p) || S::IS_PLAYER_FREE_AIMING_AT_CHAR(player, p);
+			};
+			bool found = false;
+			for (int i = 0; i < 256 && !found; i++) if (g_remotes[i].active && aimedAt(g_remotes[i].ped)) { st.meleePlayer = (uint8_t)i; found = true; }
+			for (auto& kv : g_proxies) { if (found) break; if (kv.second.kind == EK_PED && aimedAt(kv.second.puppet.ped)) { st.meleeNetId = kv.first; found = true; } }
+			for (auto& kv : g_ownedPeds) { if (found) break; if (aimedAt(kv.first)) { st.meleeNetId = kv.second.netId; found = true; } }
+			if (found) return;
+		}
 		if (!melee && !punched) return;
 		// melee target: closest character in front of us within 2.5 m
 		V3 mePos(st.pos), fwd(-std::sin(st.heading * 3.14159265f / 180.f), std::cos(st.heading * 3.14159265f / 180.f), 0);
@@ -352,5 +551,6 @@ namespace coop
 			ProtectRealPed(g_me); // our player can't be hurt by puppets directly
 		}
 		CheckAllPuppetHits();
+		CountNpcShots(now);
 	}
 }

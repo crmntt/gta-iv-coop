@@ -149,7 +149,7 @@ namespace coop
 					S::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, true);
 					S::SET_CHAR_KEEP_TASK(ped, true);
 					p.puppet.ped = ped;
-					SetupPuppet(p.puppet);
+					SetupNpcCopy(p.puppet);
 				}
 				(isCar ? g_adoptedCars : g_adoptedPeds).erase(h);
 				map->erase(it);

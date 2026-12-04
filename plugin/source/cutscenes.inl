@@ -326,7 +326,7 @@ namespace coop
 	static void RegisterStoryHooks(); // story.inl
 	static void UpdateCutscenes(double now)
 	{
-		ApplyPadPress();
+		// (ApplyPadPress runs at the start of our frame, before CaptureLocal)
 		UpdateTrace(now);
 		g_blockInput = false;
 		if (g_injectSkip > 0) g_injectSkip--;

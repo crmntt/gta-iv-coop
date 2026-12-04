@@ -78,6 +78,17 @@ namespace coop
 	static bool g_gateSentActive = false;
 	static Blip g_gateBlip = 0;
 
+	// ------------------------------------------------------------ the mission's yellow ground markers
+	// A script draws the "go here" marker by passing "show" = true to its LOCATE check every frame. Only the host
+	// runs missions, so the host notes the markers its scripts ask for and sends them; a client draws the same ones
+	// by making the same check (with "show") for its own player every frame.
+	struct SeenMarker { MarkerEntry e; double at; uint32_t entity; }; // entity: the car/character it follows (0 = a fixed spot)
+	static std::vector<SeenMarker> g_seenMarkers;     // host: drawn lately
+	static std::vector<MarkerEntry> g_hostMarkers;    // client: the host's list
+	static double g_lastMarkerSend = 0, g_markersRecvMs = 0;
+	static bool g_markersSent = false;
+	static bool g_testMarkerOn = false; static V3 g_testMarker; // test command "showmarker": a script-like marker on the host
+
 
 	static float ArgF(const uint32_t* a, int i) { float f; std::memcpy(&f, &a[i], 4); return f; }
 
@@ -95,6 +106,68 @@ namespace coop
 		return true;
 	}
 
+	static void NoteMarker(const LocateHook& L, const uint32_t* a, unsigned argc)
+	{
+		bool flat = L.shape == LS_POS2 || L.shape == LS_CHAR2 || L.shape == LS_CAR2 || L.shape == LS_OBJ2;
+		int showArg = L.shape == LS_POS3 ? 7 : (L.shape == LS_POS2 || !flat) ? 5 : 4;
+		if (showArg >= (int)argc || showArg >= 8 || !(a[showArg] & 0xFF)) return;
+		MarkerEntry e{}; V3 c;
+		switch (L.shape)
+		{
+		case LS_POS2: c = V3(ArgF(a, 1), ArgF(a, 2), 0); e.size[0] = ArgF(a, 3); e.size[1] = ArgF(a, 4); break;
+		case LS_POS3: c = V3(ArgF(a, 1), ArgF(a, 2), ArgF(a, 3)); e.size[0] = ArgF(a, 4); e.size[1] = ArgF(a, 5); e.size[2] = ArgF(a, 6); break;
+		default:
+			if (!EntityPos(L.shape, a[1], c)) return;
+			e.size[0] = ArgF(a, 2); e.size[1] = ArgF(a, 3); if (!flat) e.size[2] = ArgF(a, 4);
+			break;
+		}
+		if (!(e.size[0] > 0.f) || e.size[0] > 200.f) return;
+		e.pos[0] = c.x; e.pos[1] = c.y; e.pos[2] = c.z; e.flat = flat ? 1 : 0;
+		double now = NowMs();
+		uint32_t entity = (L.shape == LS_POS2 || L.shape == LS_POS3) ? 0 : a[1];
+		for (auto& m : g_seenMarkers)
+			if (entity ? m.entity == entity : (!m.entity && std::fabs(m.e.pos[0] - e.pos[0]) < 0.5f && std::fabs(m.e.pos[1] - e.pos[1]) < 0.5f && m.e.flat == e.flat)) { m.e = e; m.at = now; return; }
+		if ((int)g_seenMarkers.size() >= 64) return;
+		g_seenMarkers.push_back({ e, now, entity });
+		Log("markers: the mission shows a marker at %.1f %.1f %.1f (size %.1f, %s)", e.pos[0], e.pos[1], e.pos[2], e.size[0], L.name);
+	}
+
+	static void SendMarkers(double now)
+	{
+		if (now - g_lastMarkerSend < 200.0) return;
+		g_lastMarkerSend = now;
+		g_seenMarkers.erase(std::remove_if(g_seenMarkers.begin(), g_seenMarkers.end(), [&](const SeenMarker& m) { return now - m.at > 400.0; }), g_seenMarkers.end());
+		int n = (std::min)((int)g_seenMarkers.size(), kMaxMarkers);
+		if (!n && !g_markersSent) return;
+		g_markersSent = n > 0;
+		uint8_t buf[sizeof(WorldHeader) + kMaxMarkers * sizeof(MarkerEntry)]{};
+		auto* wh = (WorldHeader*)buf;
+		wh->h.type = PKT_MARKERS; wh->count = (uint8_t)n; wh->timeMs = (uint32_t)now;
+		for (int i = 0; i < n; i++) std::memcpy(buf + sizeof(WorldHeader) + i * sizeof(MarkerEntry), &g_seenMarkers[i].e, sizeof(MarkerEntry));
+		NetSendWorld(buf, (int)(sizeof(WorldHeader) + n * sizeof(MarkerEntry)));
+	}
+
+	static void OnMarkers(const uint8_t* data, int len)
+	{
+		auto* wh = (const WorldHeader*)data;
+		if (wh->ownerId != kHostId) return;
+		int n = (std::min)((int)wh->count, kMaxMarkers);
+		if ((int)sizeof(WorldHeader) + n * (int)sizeof(MarkerEntry) > len) return;
+		if (n && g_hostMarkers.empty()) Log("markers: the host's mission shows %d marker(s)", n);
+		g_hostMarkers.assign((const MarkerEntry*)(data + sizeof(WorldHeader)), (const MarkerEntry*)(data + sizeof(WorldHeader)) + n);
+		g_markersRecvMs = NowMs();
+	}
+
+	static void DrawHostMarkers(double now)
+	{
+		if (g_hostMarkers.empty() || !g_me || now - g_markersRecvMs > 1500.0) return;
+		for (auto& m : g_hostMarkers)
+		{
+			if (m.flat) S::LOCATE_CHAR_ANY_MEANS_2D(g_me, m.pos[0], m.pos[1], m.size[0], m.size[1], true);
+			else S::LOCATE_CHAR_ANY_MEANS_3D(g_me, m.pos[0], m.pos[1], m.pos[2], m.size[0], m.size[1], m.size[2] > 0.f ? m.size[2] : 2.f, true);
+		}
+	}
+
 	static bool GateApplies()
 	{
 		return g_cfg.gate && g_cfg.net.mode == NetMode::Host && g_hostMission && NetGetStats().connectedPlayers > 0;
@@ -108,6 +181,7 @@ namespace coop
 		if (c->m_pArgs) std::memcpy(a, c->m_pArgs, sizeof(uint32_t) * (std::min)(8u, c->m_nArgCount));
 		L.orig(c);
 		L.calls++;
+		if (g_cfg.net.mode == NetMode::Host && NetGetStats().connectedPlayers > 0) NoteMarker(L, a, c->m_nArgCount);
 		uint32_t* ret = (uint32_t*)c->m_pReturn;
 		if (!ret || !(ret[0] & 0xFF)) return;
 		L.trues++;
@@ -302,8 +376,11 @@ namespace coop
 				g_lastGateSend = now; g_gateSentActive = g_gate.active;
 				SendGate(now);
 			}
+			if (g_testMarkerOn && g_me) S::LOCATE_CHAR_ANY_MEANS_3D(g_me, g_testMarker.x, g_testMarker.y, g_testMarker.z, 2.f, 2.f, 2.f, true);
+			SendMarkers(now);
 			return;
 		}
+		DrawHostMarkers(now);
 		// client: the host's word, gone if it stops talking
 		if (g_gate.active && now - g_gateRecvMs > 2000.0) g_gate.active = false;
 		bool wantBlip = g_gate.active && WeAreMissing();

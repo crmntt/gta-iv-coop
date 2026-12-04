@@ -40,6 +40,7 @@ namespace coop
 		bool debug = true;
 		bool showOverlay = false;  // F10: the status / debug texts (gameplay prompts always show)
 		bool gate = true;          // step 4: mission objectives wait for every player
+		bool keepRunningPaused = true; // co-op: the pause menu doesn't stop the game (everyone else's world runs on yours)
 		float gateRadius = 30.f;   // how close the others must be to the objective
 		float gateMaxSize = 12.f;  // only checks smaller than this count as objectives (bigger ones are "don't leave" leashes)
 		int cutWaitMs = 10000;     // step 5: how long the host's cutscene waits for the others to load it
@@ -158,6 +159,55 @@ namespace coop
 			else { if (stuck >= 6) Log("WATCHDOG: frames running again (was stuck at %s)", (const char*)g_where); stuck = 0; }
 			last = f;
 		}
+	}
+
+	// Co-op pause: the pause menu sets the game's "user pause" and the whole world stops - and since the others see
+	// our cars/characters (and the host runs the missions), it stopped for them too. While we're in a co-op game this
+	// thread keeps clearing it, so the menu opens over a running game (like online play). Scripts keep running, so our
+	// state keeps going out and the others keep moving.
+	static volatile double g_pauseKeyUntil = 0; // test command "pausekey": hold the pause key until then
+	// Opening the pause menu also saves the game clocks (the game's only CTimer "store timers" call, GTAIV 1.0.8 at
+	// 0x7C5A9C) and closing it puts them back (the only "restore", 0x7C5C4D) - with the game kept running that would
+	// turn the clock back by the time the menu was open (seen: -5 s after a 5 s menu). This byte says "stored";
+	// clearing it makes the restore skip.
+	static uint8_t& TimersStored() { return AddressSetter::GetRef<uint8_t>(0xDDDF40, 0xCFCC38); }
+	static bool KeepRunningPaused() { return g_cfg.keepRunningPaused && NetIsMultiplayer() && NetGetStats().joined; }
+	static DWORD WINAPI NoPauseThread(void*)
+	{
+		long cleared = 0, logged = 0; double lastLog = 0; bool held = false;
+		for (;;)
+		{
+			Sleep(1);
+			double now = NowMs();
+			if (now < g_pauseKeyUntil) { auto& v = Pads[0].m_aValues[INPUT_FRONTEND_PAUSE]; v.m_nLastValue = 0; v.m_nCurrentValue = 255; held = true; }
+			else if (held) { auto& v = Pads[0].m_aValues[INPUT_FRONTEND_PAUSE]; v.m_nLastValue = 255; v.m_nCurrentValue = 0; held = false; }
+			if (!KeepRunningPaused()) continue;
+			if (CTimer::m_UserPause) { CTimer::m_UserPause = 0; TimersStored() = 0; cleared++; }
+			if (cleared != logged && now - lastLog > 5000.0) { Log("pause: kept the game running under the pause menu (%ld)", cleared); logged = cleared; lastLog = now; }
+		}
+	}
+
+	// The minimap draws the GPS route only when the car's driver is a real player (GTAIV 1.0.8 0x8919A0: driver ==
+	// us, or driver->m_bIsPlayer). A client riding with the host sits behind the host's copy, an NPC, so the route
+	// the host follows never showed. In a co-op game the check becomes "the car has a driver".
+	static void UpdateGpsPassengerPatch()
+	{
+		static uint8_t* site = nullptr; static bool checked = false, patched = false;
+		if (!checked)
+		{
+			checked = true;
+			uint8_t* a = (uint8_t*)AddressSetter::Get(0, 0x491A4D); // cmp byte ptr [esi+219h],0 ; jne (route on)
+			static const uint8_t want[] = { 0x80, 0xBE, 0x19, 0x02, 0x00, 0x00, 0x00, 0x75 };
+			if (a && std::memcmp(a, want, sizeof want) == 0) site = a + 7;
+			else Log("gps: the route's driver check isn't where expected - passengers won't see the host's route");
+		}
+		bool on = NetIsMultiplayer() && NetGetStats().joined;
+		if (!site || on == patched) return;
+		DWORD old; VirtualProtect(site, 1, PAGE_EXECUTE_READWRITE, &old);
+		*site = on ? 0xEB : 0x75;
+		VirtualProtect(site, 1, old, &old);
+		patched = on;
+		Log("gps: route shown to passengers of other players %s", on ? "on" : "off");
 	}
 
 	// Freeze sampler: while one game frame takes over 120 ms, look at where the game thread is (once per frame,
@@ -308,6 +358,7 @@ namespace coop
 		g_cfg.debug = num("debug", 1) != 0;
 		g_cfg.showOverlay = num("show_overlay", 0) != 0;
 		g_cfg.gate = num("objective_gate", 1) != 0;
+		g_cfg.keepRunningPaused = num("keep_running_when_paused", 1) != 0;
 		g_cfg.gateRadius = (float)num("objective_radius", 30);
 		g_cfg.gateMaxSize = (float)num("objective_max_size", 12);
 		g_cfg.cutWaitMs = num("cutscene_wait_ms", 10000);
@@ -403,7 +454,9 @@ namespace coop
 		if (v->m_nVehicleFlags2.bLongLight) l.flags |= CL_HIGHBEAM;
 		if (v->m_nVehicleFlags3.bHazardLights) l.flags |= CL_HAZARD;
 		if (v->m_nVehicleFlags3.bIndicatorLights) l.flags |= CL_INDICATOR;
-		bool horn = ourPlayerDrives ? S::IS_PLAYER_PRESSING_HORN(S::CONVERT_INT_TO_PLAYERINDEX(S::GET_PLAYER_ID())) : v->m_nHornCounter != 0;
+		// our player: the horn button itself (IS_PLAYER_PRESSING_HORN stays 0 for us); others: the car's horn timer
+		bool horn = v->m_nHornCounter != 0;
+		if (ourPlayerDrives) horn = horn || Pads[0].m_aValues[INPUT_VEH_HORN].m_nCurrentValue > 127 || S::IS_PLAYER_PRESSING_HORN(S::CONVERT_INT_TO_PLAYERINDEX(S::GET_PLAYER_ID()));
 		if (horn) l.flags |= CL_HORN;
 		if (S::IS_CAR_ON_FIRE(car)) l.flags |= CL_FIRE;
 		for (int t = 0; t < 6; t++) if (S::IS_CAR_TYRE_BURST(car, (unsigned)t)) l.tyres |= 1 << t;
@@ -434,7 +487,12 @@ namespace coop
 		v->m_nVehicleFlags2.bLongLight = (l.flags & CL_HIGHBEAM) ? 1 : 0;
 		if (changed & CL_HAZARD) S::SET_VEH_HAZARDLIGHTS(car, (l.flags & CL_HAZARD) != 0);
 		if (changed & CL_INDICATOR) S::SET_VEH_INDICATORLIGHTS(car, (l.flags & CL_INDICATOR) != 0);
-		if ((l.flags & CL_HORN) && now - a.hornAt > 200.0) { a.hornAt = now; S::SOUND_CAR_HORN(car, 250); }
+		// held horn: keep it sounding without gaps (a short SOUND_CAR_HORN ran out between calls -> it stuttered)
+		if (l.flags & CL_HORN)
+		{
+			if (now - a.hornAt > 100.0) { a.hornAt = now; S::SOUND_CAR_HORN(car, 400); }
+			if (v->m_nHornCounter < 8) v->m_nHornCounter = 8;
+		}
 		if ((l.flags & CL_FIRE) && !S::IS_CAR_ON_FIRE(car) && now - a.fireAt > 2000.0) { a.fireAt = now; uint32_t arg = (uint32_t)car, ret = 0; CallNativeRaw(kNativeStartCarFire, &arg, 1, &ret); }
 		if (!(l.flags & CL_FIRE) && (a.flags & CL_FIRE) && S::IS_CAR_ON_FIRE(car)) S::EXTINGUISH_CAR_FIRE(car);
 		a.flags = l.flags;
@@ -685,12 +743,15 @@ namespace coop
 		uint32_t model = 0;            // model the copy was made with
 		uint8_t var[11][2]{};          // clothes applied
 		bool varSet = false;
+		bool phoneOn = false; double phoneTaskMs = 0, duckMs = 0; uint8_t posture = 0; // appearance.inl ApplyPosture
 		bool ragdolling = false; uint8_t swing = 0; double unknownCarSince = 0, driveStart = 0; // swing: next punch animation (combat.inl); vehicles: hand-over in flight / started driving a world car
 		uint8_t radioSeqSeen = 0;
 		bool radioInit = false;
 		// walking watchdog (UpdateOnFoot): the player moves but the copy's walk doesn't move it
 		double stuckSince = 0, lastUnstickMs = 0;
 		int nudges = 0;                // sideways corrections (look like small teleports), reported every 10 s
+		unsigned int healthPeak = 0;   // combat.inl MirrorHealth: max health given to a copied NPC
+		Ped aimTarget = 0;             // combat.inl: character the copy was told to aim at
 	};
 
 	static Remote g_remotes[256];
@@ -701,6 +762,7 @@ namespace coop
 	static void CheckRemoteModel(Remote& r, const PlayerState& st);
 	static void ApplyRemoteClothes(Remote& r, const PlayerState& st);
 	static bool ApplyRagdoll(Remote& r, bool want, const Sample& s);
+	static void ApplyPosture(Remote& r, bool duck, bool phone, bool cover, double now); // appearance.inl
 	// combat.inl
 	static void SetupPuppet(Remote& r);
 	static bool ApplyPlayerCombat(Remote& r, const Sample& s, double now);
@@ -1051,6 +1113,7 @@ namespace coop
 			if (ApplyRagdoll(r, (s.latest->flags2 & SF2_RAGDOLL) != 0, s)) { r.what = "ragdoll"; continue; }
 			if ((f & SF_ENTERING) && NetIsMultiplayer() && ApplyEntering(r, s, now)) continue;
 			r.enterCar = 0;
+			ApplyPosture(r, (f & SF_DUCKING) != 0, (s.latest->flags2 & SF2_PHONE) != 0, (s.latest->flags2 & SF2_COVER) != 0, now);
 			if (NetIsMultiplayer() && ApplyPlayerCombat(r, s, now)) continue;
 			else UpdateOnFoot(r, s, now);
 		}
@@ -1141,6 +1204,8 @@ namespace coop
 			g_wasInAir = inAir;
 			if (inAir) st.flags |= SF_IN_AIR;
 			if (S::IS_CHAR_DUCKING(ped)) st.flags |= SF_DUCKING;
+			if (S::IS_PED_IN_COVER(ped)) st.flags2 |= SF2_COVER;
+			int phoneSub = 0; if (S::GET_MOBILE_PHONE_TASK_SUB_TASK(ped, &phoneSub)) st.flags2 |= SF2_PHONE;
 		}
 		st.jumpCount = g_jumpCount;
 		if (NetIsMultiplayer()) { CaptureCarTransitions(st, ped); CaptureLocalCombat(st, player, ped); CaptureMissionState(st); CaptureAppearance(st, ped); CaptureRadio(st, ped); }
@@ -1230,6 +1295,9 @@ namespace coop
 		};
 		// (frame gaps / spikes: perf.inl)
 		lastTickStart = now;
+		ApplyPadPress(); // test presses (cutscenes.inl): before CaptureLocal, so what we send sees them too
+		if (KeepRunningPaused() && S::IS_PAUSE_MENU_ACTIVE()) TimersStored() = 0;
+		UpdateGpsPassengerPatch(); // (NoPauseThread) no clock rewind on close
 		WHERE("NetPoll");
 		NetPoll(now, OnRemoteState, OnRemoteLeave, OnWorldPacket);
 
@@ -1281,6 +1349,7 @@ void plugin::gameStartupEvent()
 	coop::Log("plugin started, pid %lu", GetCurrentProcessId());
 	plugin::processScriptsEvent::Add(coop::Tick);
 	CreateThread(nullptr, 0, coop::Watchdog, nullptr, 0, nullptr);
+	CreateThread(nullptr, 0, coop::NoPauseThread, nullptr, 0, nullptr);
 	CreateThread(nullptr, 0, coop::HitchSampler, nullptr, 0, nullptr);
 	AddVectoredExceptionHandler(1, coop::ExceptionLogger);
 	plugin::processAutomobileEvent::Add(coop::OnProcessAutomobile);

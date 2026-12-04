@@ -16,8 +16,8 @@
 namespace coop
 {
 	constexpr float kInterestRadius = 160.f;
-	constexpr float kLeaderEnter = 100.f;
-	constexpr float kLeaderExit = 140.f;
+	constexpr float kLeaderEnter = 60.f;  // closer than this: the higher player id spawns nothing (else: SplitPopulation)
+	constexpr float kLeaderExit = 80.f;
 	constexpr double kWorldSendIntervalMs = 100.0;
 	constexpr double kProxyTimeoutMs = 3000.0;
 	constexpr int kMaxProxySpawnsPerFrame = 4;
@@ -62,6 +62,7 @@ namespace coop
 		double stillSince = 0;  // peds: the real one stands still since (scenario idles)
 		bool scenario = false;  // peds: told to use the scenario where it stands
 		double spawnAt = 0;     // when our copy was made (fades in instead of popping)
+		double deadSince = 0;   // peds: our copy died here although the real one lives (remade after a moment)
 		int alpha = 255;
 	};
 
@@ -85,7 +86,7 @@ namespace coop
 	{
 		Ped ped = p.puppet.ped;
 		V3 v(p.last.vel);
-		bool still = v.Len() < 0.15f && !(p.last.flags & (EF_IN_CAR | EF_RAGDOLL)) && p.last.combatPlayer == kNoPlayer;
+		bool still = v.Len() < 0.15f && !(p.last.flags & (EF_IN_CAR | EF_RAGDOLL | EF_PHONE)) && p.last.combatPlayer == kNoPlayer && !p.last.combatNetId;
 		if (!still) { p.stillSince = 0; if (p.scenario) { p.scenario = false; S::CLEAR_CHAR_TASKS(ped); p.puppet.moveState = -1; } return false; }
 		if (!p.stillSince) p.stillSince = now;
 		if (!p.scenario && now - p.stillSince > 1500.0)
@@ -107,19 +108,23 @@ namespace coop
 
 	static std::unordered_map<uint32_t, Proxy> g_proxies;
 	static bool g_hostMission = false;      // missions.inl: we're the host and a mission runs here -> its entities are shared
+	static bool g_shareStory = false;       // missions.inl: we're the host in a co-op game -> our script-made cars/characters are shared, mission or not
 	static Vehicle g_passengerUnlockCar = 0; // vehicles.inl: car we're getting into with G (kept unlocked)
 
 	// combat.inl
 	static void OnHit(const HitPacket& hp);
+	static void MirrorHealth(Remote& r, unsigned int want); // combat.inl
 	static bool ApplyProxyCombat(Proxy& p, const Sample& s, double now);
 	static void ProtectRealPed(Ped p);
 	static void FillNpcCombat(Ped p, EntityState& e, const V3& pos);
+	static void SetupNpcCopy(Remote& r); // combat.inl
 	// vehicles.inl
 	static void OnTakeMessage(const uint8_t* data, int len);
 	static bool IsRetired(uint32_t netId);
 	// missions.inl
 	static void OnBlips(const uint8_t* data, int len);
 	static void OnGate(const uint8_t* data, int len);
+	static void OnMarkers(const uint8_t* data, int len);
 	static void OnCutPacket(const uint8_t* data, int len);
 	static void OnStoryPacket(const uint8_t* data, int len);
 	static void OnEventPacket(const uint8_t* data, int len); // extras.inl
@@ -171,6 +176,7 @@ namespace coop
 		if (type == PKT_TAKE_REQ || type == PKT_TAKE_DENY || type == PKT_TAKE_OK || type == PKT_TAKEN) { OnTakeMessage(data, len); return; }
 		if (type == PKT_BLIPS) { OnBlips(data, len); return; }
 		if (type == PKT_GATE) { OnGate(data, len); return; }
+		if (type == PKT_MARKERS) { OnMarkers(data, len); return; }
 		if (type == PKT_CUTSCENE || type == PKT_CUT_CLIENT) { OnCutPacket(data, len); return; }
 		if (type == PKT_STORY) { OnStoryPacket(data, len); return; }
 		if (type == PKT_EVENT) { OnEventPacket(data, len); return; }
@@ -272,7 +278,7 @@ namespace coop
 		S::SET_CHAR_WILL_FLY_THROUGH_WINDSCREEN(ped, false);
 		S::SET_CHAR_DROPS_WEAPONS_WHEN_DEAD(ped, false);
 		S::SET_CHAR_HEADING(ped, s.heading);
-		SetupPuppet(p.puppet);
+		SetupNpcCopy(p.puppet);
 		return true;
 	}
 
@@ -332,6 +338,21 @@ namespace coop
 						if (!p.killed) { p.killed = true; S::SET_CHAR_INVINCIBLE(ped, false); S::SET_CHAR_PROOFS(ped, false, false, false, false, false); S::SET_CHAR_HEALTH(ped, 0); }
 						continue;
 					}
+					// our copy died from a hit here but the real one is still alive (the owner's game didn't agree):
+					// give it a moment for the owner's result, then make a fresh copy
+					if (S::IS_CHAR_DEAD(ped))
+					{
+						if (!p.deadSince) p.deadSince = now;
+						else if (now - p.deadSince > 2000.0)
+						{
+							Log("world: copy of npc %08X died here but the real one lives - remaking it", kv.first);
+							g_pc.deletes++, S::DELETE_CHAR(&p.puppet.ped);
+							p.puppet.ped = 0; p.deadSince = 0;
+						}
+						continue;
+					}
+					p.deadSince = 0;
+					MirrorHealth(p.puppet, p.last.health);
 					if (p.last.flags & EF_IN_CAR)
 					{
 						auto it = g_proxies.find(p.last.vehNetId);
@@ -359,6 +380,8 @@ namespace coop
 					if (FinishGettingOut(p.puppet, s, now)) continue; // out of the car with the animation (warps only if stuck)
 					ApplyCharFire(p.puppet.ped, (p.last.flags & EF_ON_FIRE) != 0, now);
 				if (ApplyRagdoll(p.puppet, (p.last.flags & EF_RAGDOLL) != 0, s)) continue;
+					if (S::IS_PED_RAGDOLL(ped)) { if (p.puppet.what == nullptr || std::strcmp(p.puppet.what, "hit reaction")) Log("copy of npc %08X: knocked over here (hit reaction)", kv.first); p.puppet.what = "hit reaction"; continue; } // knocked over by a copy's bullet here: let it play out
+					ApplyPosture(p.puppet, false, (p.last.flags & EF_PHONE) != 0, false, now);
 					if (ApplyProxyCombat(p, s, now)) { p.scenario = false; continue; }
 					if (ApplyProxyIdle(p, s, now)) continue;
 					UpdateOnFoot(p.puppet, s, now);
@@ -441,6 +464,80 @@ namespace coop
 		}
 		// (deleted ones drop out of g_ownedCars/Peds as "not seen" and are announced as removed)
 		if (!quiet || peds || cars) Log("population handed to player %d: deleted %d local peds, %d local cars", g_leaderId, peds, cars);
+	}
+
+	// Players apart but not far: every game spawns its own people and cars, but only on its side. A newly spawned
+	// ambient character or car that is closer to another player than to us is removed: that player's game fills
+	// that area and we see its copies there. Things that wander across later stay with whoever made them.
+	// (Very close together the higher player id spawns nothing at all, see g_suppressed.)
+	constexpr float kSplitRadius = 400.f;
+	static int g_splitDeleted[2] = { 0, 0 }; // peds, cars removed for being on another player's side (reported in the traffic line)
+	static std::unordered_map<int, void*> g_splitSeenPeds, g_splitSeenCars;
+	static bool g_splitActive = false;
+	static void SplitPopulation(const V3& myPos, Ped me, double now)
+	{
+		static double last = 0;
+		if (now - last < 250.0) return;
+		last = now;
+		std::vector<V3> others;
+		for (int i = 0; i < 256; i++)
+			if (g_remotes[i].active && !g_remotes[i].interp.Empty()) { V3 p(g_remotes[i].interp.Newest().pos); if ((p - myPos).Len() < kSplitRadius) others.push_back(p); }
+		bool active = !g_suppressed && !others.empty() && !CCutsceneMgr::IsRunning();
+		bool justStarted = active && !g_splitActive;
+		g_splitActive = active;
+		if (!active) { g_splitSeenPeds.clear(); g_splitSeenCars.clear(); return; }
+		if (g_splitSeenPeds.size() > 4000) g_splitSeenPeds.clear();
+		if (g_splitSeenCars.size() > 4000) g_splitSeenCars.clear();
+		auto theirSide = [&](const V3& p) {
+			float mine = (p - myPos).Len();
+			for (auto& o : others) if ((p - o).Len() + 10.f < mine) return true; // 10 m margin: on the line both may keep theirs
+			return false;
+		};
+		Vehicle myCar = 0;
+		if (S::IS_CHAR_IN_ANY_CAR(me)) S::STORE_CAR_CHAR_IS_IN_NO_SAVE(me, &myCar);
+		int peds = 0, cars = 0;
+		for (CVehicle* veh : CPools::ms_pVehiclePool)
+		{
+			if (!veh || veh->m_nCreatedBy == MISSION_VEHICLE || veh->m_nCreatedBy == PERMANENT_VEHICLE) continue;
+			int h = (int)CPools::ms_pVehiclePool->GetIndex(veh);
+			if (h == myCar || g_ignoreCars.count(h) || g_adoptedCars.count(h)) continue;
+			auto it = g_splitSeenCars.find(h);
+			if (it != g_splitSeenCars.end() && it->second == veh) continue; // already judged
+			g_splitSeenCars[h] = veh;
+			if (justStarted) continue; // what exists when the split starts stays
+			bool protectedSeat = false;
+			auto keep = [](CPed* p) {
+				if (!p) return false;
+				if (p->m_bIsPlayer || p->m_nCreatedBy == kCreatedByMission) return true;
+				int ph = (int)CPools::ms_pPedPool->GetIndex(p);
+				return g_ignorePeds.count(ph) > 0 || g_adoptedPeds.count(ph) > 0;
+			};
+			if (keep(veh->m_pDriver)) protectedSeat = true;
+			for (CPed* pp : veh->m_pPassengers) if (keep(pp)) protectedSeat = true;
+			if (protectedSeat) continue;
+			if (!theirSide(V3(veh->m_pMatrix->pos.x, veh->m_pMatrix->pos.y, veh->m_pMatrix->pos.z))) continue;
+			Vehicle v = h;
+			S::SET_CAR_AS_MISSION_CAR(v);
+			g_pc.deletes++, S::DELETE_CAR(&v); // its ambient occupants go with it
+			cars++;
+		}
+		for (CPed* ped : CPools::ms_pPedPool)
+		{
+			if (!ped || ped->m_bIsPlayer || ped->m_nCreatedBy == kCreatedByMission) continue;
+			int h = (int)CPools::ms_pPedPool->GetIndex(ped);
+			if (g_ignorePeds.count(h) || g_adoptedPeds.count(h)) continue;
+			auto it = g_splitSeenPeds.find(h);
+			if (it != g_splitSeenPeds.end() && it->second == ped) continue;
+			g_splitSeenPeds[h] = ped;
+			if (justStarted) continue;
+			Ped p = h;
+			if (S::IS_CHAR_IN_ANY_CAR(p)) continue; // goes (or stays) with its car
+			if (!theirSide(V3(ped->m_pMatrix->pos.x, ped->m_pMatrix->pos.y, ped->m_pMatrix->pos.z))) continue;
+			S::SET_CHAR_AS_MISSION_CHAR(p);
+			g_pc.deletes++, S::DELETE_CHAR(&p);
+			peds++;
+		}
+		g_splitDeleted[0] += peds; g_splitDeleted[1] += cars;
 	}
 
 	static void UpdateSpawnAuthority(const V3& myPos, Ped me)
@@ -536,7 +633,7 @@ namespace coop
 			bool playerInside = (veh->m_pDriver && veh->m_pDriver->m_bIsPlayer);
 			for (CPed* pp : veh->m_pPassengers) if (pp && pp->m_bIsPlayer) playerInside = true;
 			// the car our player is in is sent too (same id), so others see us get in/out of the real thing
-			bool skip = g_ignoreCars.count(h) || (veh->m_nCreatedBy == MISSION_VEHICLE && !g_adoptedCars.count(h) && !playerInside && !g_hostMission);
+			bool skip = g_ignoreCars.count(h) || (veh->m_nCreatedBy == MISSION_VEHICLE && !g_adoptedCars.count(h) && !playerInside && !g_shareStory);
 			auto ownIt = g_ownedCars.find(h);
 			if (!skip && ownIt != g_ownedCars.end() && ownIt->second.transferring) { ownIt->second.seen = true; skip = true; }
 			Vehicle v = h;
@@ -590,7 +687,7 @@ namespace coop
 		{
 			if (!ped || ped->m_bIsPlayer || skipPeds.count(ped)) continue;
 			int h = (int)CPools::ms_pPedPool->GetIndex(ped);
-			if (g_ignorePeds.count(h) || (ped->m_nCreatedBy == kCreatedByMission && !g_adoptedPeds.count(h) && !g_hostMission)) continue;
+			if (g_ignorePeds.count(h) || (ped->m_nCreatedBy == kCreatedByMission && !g_adoptedPeds.count(h) && !g_shareStory)) continue;
 			auto ownPed = g_ownedPeds.find(h);
 			if (ownPed != g_ownedPeds.end() && ownPed->second.transferring) { ownPed->second.seen = true; continue; }
 			Ped p = h;
@@ -614,6 +711,7 @@ namespace coop
 			if (S::IS_CHAR_DEAD(p)) e.flags |= EF_DEAD;
 			if (S::IS_PED_RAGDOLL(p)) e.flags |= EF_RAGDOLL;
 			if (S::IS_CHAR_ON_FIRE(p)) e.flags |= EF_ON_FIRE;
+			{ int sub = 0; if (!(e.flags & EF_DEAD) && S::GET_MOBILE_PHONE_TASK_SUB_TASK(p, &sub)) e.flags |= EF_PHONE; }
 			FillNpcCombat(p, e, V3(e.pos));
 			if (seat != seatOf.end())
 			{
@@ -667,6 +765,7 @@ namespace coop
 			if (g_remotes[i].active && !g_remotes[i].interp.Empty()) others.push_back(V3(g_remotes[i].interp.Newest().pos));
 
 		WHERE("UpdateSpawnAuthority"); UpdateSpawnAuthority(myPos, me);
+		WHERE("SplitPopulation"); SplitPopulation(myPos, me, now);
 		WHERE("UpdateProxies"); UpdateProxies(now);
 		WHERE("UpdateWorld after proxies");
 
@@ -681,8 +780,9 @@ namespace coop
 				if (kv.second.car || kv.second.puppet.ped) spawned++;
 				if (kv.second.kind == EK_CAR && kv.second.drive.err > worstErr) worstErr = kv.second.drive.err;
 			}
-			Log("world: %s | copies %d cars + %d peds (%d spawned) | worst car err %.2fm | sending %d",
-				g_suppressed ? "traffic from other player" : "own traffic", pc, pp, spawned, worstErr, g_sentLastCycle);
+			Log("world: %s | copies %d cars + %d peds (%d spawned) | worst car err %.2fm | sending %d | removed on others' side %d peds %d cars",
+				g_suppressed ? "traffic from other player" : g_splitActive ? "own traffic, split with others" : "own traffic", pc, pp, spawned, worstErr, g_sentLastCycle, g_splitDeleted[0], g_splitDeleted[1]);
+			g_splitDeleted[0] = g_splitDeleted[1] = 0;
 		}
 		RebuildIgnoreSet(); // proxies may have been created this frame
 		WHERE("SendWorld"); if (!others.empty()) SendWorld(now, me, others);

@@ -328,6 +328,43 @@ namespace coop
 		Log("hwbp: %d breakpoints set on the game thread (%s)", g_hwbpCount, ok ? "ok" : "FAILED");
 		return 0;
 	}
+	// ---- research: who writes the game clock backwards (data write breakpoint on CTimer::m_snTimeInMilliseconds)
+	static volatile bool g_timeWatch = false; static uint32_t g_twLast = 0; static int g_twLogs = 0;
+	static LONG CALLBACK TimeWatchHandler(EXCEPTION_POINTERS* e)
+	{
+		if (!g_timeWatch || e->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP || !(e->ContextRecord->Dr6 & 1)) return EXCEPTION_CONTINUE_SEARCH;
+		uint32_t v = CTimer::m_snTimeInMilliseconds;
+		if (g_twLast && v + 500 < g_twLast && g_twLogs < 20)
+		{
+			g_twLogs++;
+			uint32_t* sp = (uint32_t*)e->ContextRecord->Esp;
+			Log("timewatch: game time %u -> %u by code before %08X | stack %08X %08X %08X %08X %08X %08X %08X %08X", g_twLast, v, e->ContextRecord->Eip, sp[0], sp[1], sp[2], sp[3], sp[4], sp[5], sp[6], sp[7]);
+		}
+		g_twLast = v;
+		e->ContextRecord->Dr6 = 0;
+		return EXCEPTION_CONTINUE_EXECUTION;
+	}
+	static DWORD WINAPI TimeWatchApply(void*)
+	{
+		HANDLE t = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, g_mainTid);
+		if (!t) return 1;
+		SuspendThread(t);
+		CONTEXT ctx{}; ctx.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+		GetThreadContext(t, &ctx);
+		ctx.Dr0 = (DWORD)&CTimer::m_snTimeInMilliseconds;
+		ctx.Dr7 = 1u | (1u << 16) | (3u << 18); // DR0 on, break on write, 4 bytes
+		BOOL ok = SetThreadContext(t, &ctx);
+		ResumeThread(t); CloseHandle(t);
+		Log("timewatch: watching %08X (%s)", (uint32_t)&CTimer::m_snTimeInMilliseconds, ok ? "ok" : "FAILED");
+		return 0;
+	}
+	static void CmdTimeWatch()
+	{
+		static bool veh = false;
+		if (!veh) { AddVectoredExceptionHandler(1, TimeWatchHandler); veh = true; }
+		g_twLast = 0; g_twLogs = 0; g_timeWatch = true;
+		CloseHandle(CreateThread(nullptr, 0, TimeWatchApply, nullptr, 0, nullptr));
+	}
 	static void InstallHwBps()
 	{
 		static bool veh = false;

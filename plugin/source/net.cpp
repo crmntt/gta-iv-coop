@@ -139,7 +139,7 @@ namespace coop
 		}
 
 		bool IsDirected(uint8_t t) { return t == PKT_HIT || t == PKT_TAKE_REQ || t == PKT_TAKE_DENY || t == PKT_TAKE_OK; }
-		bool IsWorldBroadcast(uint8_t t) { return t == PKT_WORLD || t == PKT_WORLD_REMOVE || t == PKT_TAKEN || t == PKT_BLIPS || t == PKT_GATE || t == PKT_CUTSCENE || t == PKT_CUT_CLIENT || t == PKT_STORY || t == PKT_EVENT; }
+		bool IsWorldBroadcast(uint8_t t) { return t == PKT_WORLD || t == PKT_WORLD_REMOVE || t == PKT_TAKEN || t == PKT_BLIPS || t == PKT_GATE || t == PKT_CUTSCENE || t == PKT_CUT_CLIENT || t == PKT_STORY || t == PKT_EVENT || t == PKT_MARKERS; }
 
 		void SetEvent(const char* fmt, const char* a = "", int b = 0)
 		{

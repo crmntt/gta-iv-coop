@@ -22,7 +22,9 @@ namespace coop
 
 	// ------------------------------------------------------------ mission map markers (blips)
 	// Host: every 0.5 s, the markers that appeared since the mission started (not ours) go to everyone,
-	// tied to the shared car/character when they follow one. Clients mirror the list.
+	// tied to the shared car/character when they follow one, plus the host's own map waypoint (any time), each with
+	// its GPS route when it has one. Clients mirror the list.
+	constexpr uint8_t kTraceRouteFlag = 0x10; // sRadarTrace::m_nFlags bit set by SET_ROUTE (found 2026-12-04: 0x40 -> 0x50)
 	// A blip handle is (trace.ReferenceIndex << 16) | slot in CRadar::RadarTrace.
 	static std::unordered_set<int> g_blipBaseline;
 	static double g_lastBlipSend = 0;
@@ -52,13 +54,15 @@ namespace coop
 		if (now - g_lastBlipSend < 500.0) return;
 		g_lastBlipSend = now;
 		std::vector<BlipEntry> out;
-		if (g_hostMission)
+		if (NetGetStats().connectedPlayers > 0)
 		{
 			for (int i = 0; i < 1500 && (int)out.size() < kMaxBlipsPerPacket; i++)
 			{
 				int h = BlipHandleAt(i);
-				if (!h || g_blipBaseline.count(h) || IsPlayerBlip(h)) continue;
+				if (!h || IsPlayerBlip(h)) continue;
 				sRadarTrace* t = CRadar::RadarTrace[i];
+				bool waypoint = t->m_pProperties && t->m_pProperties->m_nSprite == SPRITE_WAYPOINT;
+				if (!waypoint && (!g_hostMission || g_blipBaseline.count(h))) continue;
 				BlipEntry e{};
 				int type = BlipType(h);
 				if (type == 1)
@@ -78,6 +82,7 @@ namespace coop
 				e.colour = (uint8_t)t->m_nColour;
 				e.scale = t->m_fScale;
 				e.display = (uint8_t)NativeInvoke::Invoke<int>(NATIVE_GET_BLIP_INFO_ID_DISPLAY, h);
+				if (t->m_nFlags & kTraceRouteFlag) e.flags |= BF_ROUTE;
 				out.push_back(e);
 			}
 		}
@@ -110,8 +115,9 @@ namespace coop
 		for (int i = 0; i < n; i++)
 		{
 			const BlipEntry& e = es[i];
-			uint64_t key = e.kind ? (uint64_t(e.kind) << 32 | e.netId)
-				: (uint64_t(3) << 40 | uint64_t(e.sprite) << 32 | (uint32_t((int)std::floor(e.pos[0])) * 73856093u ^ uint32_t((int)std::floor(e.pos[1])) * 19349663u));
+			uint64_t key = (e.kind ? (uint64_t(e.kind) << 32 | e.netId)
+				: (uint64_t(3) << 40 | uint64_t(e.sprite) << 32 | (uint32_t((int)std::floor(e.pos[0])) * 73856093u ^ uint32_t((int)std::floor(e.pos[1])) * 19349663u)))
+				| uint64_t(e.flags & BF_ROUTE) << 56; // route switched on/off -> made again
 			// keep an existing one (unless it waits to be attached to its car/character)
 			bool kept = false;
 			for (auto& m : g_mirrorBlips)
@@ -134,6 +140,7 @@ namespace coop
 			S::CHANGE_BLIP_COLOUR(m.blip, e.colour);
 			if (e.scale > 0.1f && e.scale < 3.f) S::CHANGE_BLIP_SCALE(m.blip, e.scale);
 			if (e.display) S::CHANGE_BLIP_DISPLAY(m.blip, e.display);
+			if (e.flags & BF_ROUTE) S::SET_ROUTE(m.blip, true); // the host's GPS line, drawn on our map too
 			next.push_back(m);
 		}
 		for (auto& m : g_mirrorBlips) if (m.blip && S::DOES_BLIP_EXIST(m.blip)) S::REMOVE_BLIP(m.blip); // gone (kept ones were zeroed)
@@ -226,6 +233,7 @@ namespace coop
 		}
 
 		g_hostMission = host && S::GET_MISSION_FLAG();
+		g_shareStory = host && ns.connectedPlayers > 0; // story contacts waiting before a mission (Roman at the depot, ...) are the host's too
 		if (g_hostMission != g_wasHostMission)
 		{
 			g_wasHostMission = g_hostMission;
@@ -238,8 +246,10 @@ namespace coop
 		g_hostState = 0;
 		if (client && g_remotes[kHostId].active && !g_remotes[kHostId].interp.Empty())
 			g_hostState = g_remotes[kHostId].interp.Newest().flags & (SF_ON_MISSION | SF_CUTSCENE);
-		if (!(g_hostState & SF_ON_MISSION) && !g_mirrorBlips.empty()) ClearMirrorBlips(); // mission over / host gone
-		if (client && (g_hostState & SF_ON_MISSION) && !CCutsceneMgr::IsRunning()) HideLocalMissionEntities(now); // (a cutscene's own characters must stay)
+		if ((!client || !g_remotes[kHostId].active) && !g_mirrorBlips.empty()) ClearMirrorBlips(); // host gone (mission over: the host's empty list removes them)
+		// the host's script cars/characters are the real ones all the time (mission contacts waiting at their spot, mission
+		// entities), so a joined client hides its own copies made by its own scripts - not deleted, its scripts still own them
+		if (client && g_remotes[kHostId].active && !CCutsceneMgr::IsRunning()) HideLocalMissionEntities(now); // (a cutscene's own characters must stay)
 		else if (!g_hiddenCars.empty() || !g_hiddenPeds.empty()) ShowHiddenMissionEntities();
 	}
 

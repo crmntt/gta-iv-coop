@@ -175,9 +175,38 @@ namespace coop
 			Log("cmd:   blip slot %d handle %d type %d display %d pos %.1f %.1f %.1f colour %u sprite %d scale %.2f baseline %d",
 				i, h, BlipType(h), NativeInvoke::Invoke<int>(NATIVE_GET_BLIP_INFO_ID_DISPLAY, h), t->m_vPos.x, t->m_vPos.y, t->m_vPos.z, t->m_nColour,
 				t->m_pProperties ? (int)t->m_pProperties->m_nSprite : -1, t->m_fScale, (int)g_blipBaseline.count(h));
+			{ char hx[200]; int o = 0; const uint8_t* b = (const uint8_t*)t; for (int k = 0; k < 0x30; k++) o += std::snprintf(hx + o, sizeof hx - o, "%02X%s", b[k], (k % 4 == 3) ? " " : ""); Log("cmd:     raw %s", hx); }
 		}
 		for (int i = 0; i < 256; i++) if (g_remotes[i].active) Log("cmd:   our blip for player %d = handle %d", i, g_remotes[i].blip);
 		Log("cmd: %d blips", n);
+	}
+
+	// research: where does an NPC keep the character it fights? Look for a pointer to `want` inside the ped, its
+	// intelligence, and one pointer hop further (SEH: some words aren't pointers).
+	static bool ReadU32(const void* a, uint32_t& v) { __try { v = *(const uint32_t*)a; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+	static bool LooksHeap(uint32_t v) { return v >= 0x01000000 && v < 0x7FFF0000 && (v & 3) == 0; }
+	static void FindRefs(Ped npc, uint32_t want, const char* what)
+	{
+		CPed* p = CPools::ms_pPedPool->GetAt(npc);
+		if (!p) return;
+		int found = 0;
+		auto scan = [&](const uint8_t* base, int size, const char* path, int depth, auto& self) -> void
+		{
+			for (int o = 0; o < size && found < 40; o += 4)
+			{
+				uint32_t v; if (!ReadU32(base + o, v)) return;
+				if (v == want) { Log("cmd:   %s: %s+%X", what, path, o); found++; }
+				else if (depth > 0 && LooksHeap(v) && v != (uint32_t)p)
+				{
+					char sub[96]; std::snprintf(sub, sizeof sub, "%s+%X->", path, o);
+					self((const uint8_t*)v, 0x200, sub, depth - 1, self);
+				}
+			}
+		};
+		scan((const uint8_t*)p, 0xF00, "ped", 0, scan);
+		uint32_t intel = 0; ReadU32((const uint8_t*)p + 0x224, intel);
+		if (intel) scan((const uint8_t*)intel, 0x1000, "intel", 1, scan);
+		Log("cmd: %s: %d refs (intel %08X)", what, found, intel);
 	}
 
 	static void RunCommand(const std::string& line)
@@ -192,6 +221,11 @@ namespace coop
 		else if (c == "pos" || c == "dump") CmdDump();
 		else if (c == "blips") CmdBlips();
 		else if (c == "locates") CmdLocates();
+		else if (c == "timewatch") CmdTimeWatch();
+		else if (c == "pausekey") { g_pauseKeyUntil = NowMs() + 120.0; Log("cmd: pause key (menu active %d, user pause %d, code pause %d)", (int)S::IS_PAUSE_MENU_ACTIVE(), (int)CTimer::m_UserPause, (int)CTimer::m_CodePause); }
+		else if (c == "pausestate") Log("cmd: menu active %d, user pause %d, code pause %d, game time %u ms", (int)S::IS_PAUSE_MENU_ACTIVE(), (int)CTimer::m_UserPause, (int)CTimer::m_CodePause, CTimer::m_snTimeInMilliseconds);
+		else if (c == "showmarker") { float dx = 0, dy = 0; std::string w; in >> w; if (w == "off") g_testMarkerOn = false; else { dx = (float)std::atof(w.c_str()); in >> dy; V3 m = MyPos(); g_testMarker = V3(m.x + dx, m.y + dy, m.z); g_testMarkerOn = true; } Log("cmd: test marker %d at %.1f %.1f %.1f", (int)g_testMarkerOn, g_testMarker.x, g_testMarker.y, g_testMarker.z); }
+		else if (c == "routetest") { int on = 1; in >> on; float x, y, z; S::GET_CHAR_COORDINATES(g_me, &x, &y, &z); static Blip b = 0; if (b && S::DOES_BLIP_EXIST(b)) S::REMOVE_BLIP(b); b = 0; S::ADD_BLIP_FOR_COORD(x + 300.f, y + 200.f, z, &b); if (on) S::SET_ROUTE(b, true); Log("cmd: routetest blip %d route %d", b, on); CmdBlips(); }
 		else if (c == "cut") CmdCut();
 		else if (c == "tracecount") { std::string f; in >> f; CmdTraceCount(f); }
 		else if (c == "hwbp") CmdHwBp(in);
@@ -268,6 +302,15 @@ namespace coop
 			if (S::IS_CHAR_IN_ANY_CAR(g_me)) S::WARP_CHAR_FROM_CAR_TO_COORD(g_me, p.x + dist, p.y, p.z);
 			else S::SET_CHAR_COORDINATES(g_me, p.x + dist, p.y, p.z);
 		}
+		else if (c == "drivecar") // test: a fresh car beside us, warped into the driver seat
+		{
+			uint32_t m = S::GET_HASH_KEY("admiral");
+			if (!RequestModel(m)) { Log("cmd: car model loading, try again"); return; }
+			V3 p = MyPos(); Vehicle v = 0;
+			S::CREATE_CAR(m, p.x + 3.f, p.y, p.z, &v, true);
+			if (v) S::WARP_CHAR_INTO_CAR(g_me, v);
+			Log("cmd: drivecar -> %d", (int)v);
+		}
 		else if (c == "enter")
 		{
 			Vehicle v = NearestCar(MyPos(), 25.f);
@@ -279,6 +322,35 @@ namespace coop
 		else if (c == "freezecopy") { int id = 0, on = 1; in >> id >> on; Remote& r = g_remotes[id & 255]; if (r.ped) S::FREEZE_CHAR_POSITION(r.ped, on != 0); Log("cmd: copy %d frozen %d", id, on); }
 		else if (c == "runto") { float dx = 0, dy = 0; in >> dx >> dy; V3 m = MyPos(); S::TASK_GO_STRAIGHT_TO_COORD(g_me, m.x + dx, m.y + dy, m.z, 3, 20000); Log("cmd: running %.0f %.0f", dx, dy); }
 		else if (c == "modelcheck") { std::string n; while (in >> n) { uint32_t h = S::GET_HASH_KEY(n.c_str()); Log("cmd: %s (%08X) copyable %d", n.c_str(), h, (int)CanCopyCarModel(h)); } }
+		else if (c == "hurtnear")
+		{
+			int amount = 50; in >> amount;
+			Ped t = 0; float best = 30.f; V3 m = MyPos();
+			for (auto& kv : g_ownedPeds)
+			{
+				if (!S::DOES_CHAR_EXIST(kv.first) || S::IS_CHAR_DEAD(kv.first)) continue;
+				float x, y, z; S::GET_CHAR_COORDINATES(kv.first, &x, &y, &z);
+				float d = (V3(x, y, z) - m).Len(); if (d < best) { best = d; t = kv.first; }
+			}
+			if (!t) { Log("cmd: nobody near"); return; }
+			S::DAMAGE_CHAR(t, amount, false);
+			unsigned int hp = 0; S::GET_CHAR_HEALTH(t, &hp);
+			auto it = g_ownedPeds.find(t);
+			Log("cmd: hurt ped %d (net %08X) by %d -> health %u", t, it != g_ownedPeds.end() ? it->second.netId : 0, amount, hp);
+		}
+		else if (c == "copyhp")
+		{
+			V3 m = MyPos();
+			for (auto& kv : g_proxies)
+			{
+				Proxy& p = kv.second;
+				if (p.kind != EK_PED || !p.puppet.ped || !S::DOES_CHAR_EXIST(p.puppet.ped)) continue;
+				float x, y, z; S::GET_CHAR_COORDINATES(p.puppet.ped, &x, &y, &z);
+				if ((V3(x, y, z) - m).Len() > 25.f) continue;
+				unsigned int hp = 0; S::GET_CHAR_HEALTH(p.puppet.ped, &hp);
+				Log("cmd:   copy %08X health %u (real %u, kept at %u, max %u)%s", kv.first, hp, p.last.health, p.puppet.baseHealth, p.puppet.healthPeak, S::IS_CHAR_DEAD(p.puppet.ped) ? " DEAD" : "");
+			}
+		}
 		else if (c == "ride") TryRideAlong(NowMs());
 		else if (c == "exit")
 		{
@@ -340,6 +412,7 @@ namespace coop
 			else if (c == "lights") { int n = 2; in >> n; S::FORCE_CAR_LIGHTS(v, n); Log("cmd: FORCE_CAR_LIGHTS %d", n); }
 			else if (c == "tyre") { int t = 0; in >> t; S::BURST_CAR_TYRE(v, (unsigned)t); Log("cmd: burst tyre %d", t); }
 			else if (c == "carfire") { uint32_t arg = (uint32_t)v, ret = 0; CallNativeRaw(kNativeStartCarFire, &arg, 1, &ret); Log("cmd: START_CAR_FIRE -> %u", ret); }
+			{ CVehicle* cv = CPools::ms_pVehiclePool->GetAt(v); Log("cmd: horn: in car %d, pad %d, pressing %d, counter %d", (int)S::IS_CHAR_IN_ANY_CAR(g_me), (int)Pads[0].m_aValues[INPUT_VEH_HORN].m_nCurrentValue, (int)S::IS_PLAYER_PRESSING_HORN(S::CONVERT_INT_TO_PLAYERINDEX(S::GET_PLAYER_ID())), cv ? (int)cv->m_nHornCounter : -1); }
 			CarLook l; ReadCarLook(v, false, l);
 			uint8_t d[kDentPoints]; ReadDents(v, d);
 			Log("cmd: car %d look: flags %02X (engine %d lights %d high %d hazard %d indicator %d horn %d fire %d) tyres %02X engine %d dents %d %d %d %d %d %d %d %d", (int)v, l.flags,
@@ -360,6 +433,66 @@ namespace coop
 			V3 p = MyPos(), dir(-std::sin(h * 0.0174533f), std::cos(h * 0.0174533f), 0.f);
 			g_fakeTest = { id, (uint8_t)t, p + dir * 2.f + V3(0, 0, 1.5f), dir * 12.f, NowMs() };
 			Log("cmd: fake %d projectile %08X", t, id);
+		}
+		else if (c == "enemy") // test: a gunman 10 m ahead who attacks our player
+		{
+			uint32_t m = S::GET_HASH_KEY("M_Y_THIEF");
+			if (!RequestModel(m)) { Log("cmd: enemy model loading, try again"); return; }
+			float h = 0; S::GET_CHAR_HEADING(g_me, &h);
+			V3 p = MyPos() + V3(-std::sin(h * 0.0174533f), std::cos(h * 0.0174533f), 0.f) * 10.f;
+			Ped e = 0; S::CREATE_CHAR(26, m, p.x, p.y, p.z, &e, true);
+			if (!e) { Log("cmd: enemy create failed"); return; }
+			S::SET_CHAR_MAX_HEALTH(e, 400); S::SET_CHAR_HEALTH(e, 400);
+			S::GIVE_WEAPON_TO_CHAR(e, 7, 500, false); S::SET_CURRENT_CHAR_WEAPON(e, 7, true);
+			S::TASK_COMBAT(e, g_me);
+			Log("cmd: enemy %d at %.1f %.1f %.1f", e, p.x, p.y, p.z);
+		}
+		else if (c == "shootnear") // test: our player shoots the nearest of our own characters (n shots)
+		{
+			int n = 1; in >> n;
+			Ped t = 0; float best = 40.f; V3 m = MyPos();
+			for (auto& kv : g_ownedPeds)
+			{
+				if (!S::DOES_CHAR_EXIST(kv.first) || S::IS_CHAR_DEAD(kv.first)) continue;
+				float x, y, z; S::GET_CHAR_COORDINATES(kv.first, &x, &y, &z);
+				float d = (V3(x, y, z) - m).Len(); if (d < best) { best = d; t = kv.first; }
+			}
+			if (!t) { Log("cmd: nobody to shoot"); return; }
+			S::GIVE_WEAPON_TO_CHAR(g_me, 7, 500, false); S::SET_CURRENT_CHAR_WEAPON(g_me, 7, true);
+			float x, y, z; S::GET_CHAR_COORDINATES(t, &x, &y, &z);
+			for (int i = 0; i < n; i++) S::FIRE_PED_WEAPON(g_me, x, y, z + 0.3f);
+			unsigned int hp = 0; S::GET_CHAR_HEALTH(t, &hp);
+			Log("cmd: shot ped %d (%.1f m) x%d, health now %u", t, best, n, hp);
+		}
+		else if (c == "findtarget") // research: nearest fighting NPC of ours -> where it points at our player / the other players' copies
+		{
+			int want = 0; in >> want;
+			Ped t = want; float best = want ? 0.f : 60.f; V3 m = MyPos();
+			for (auto& kv : g_ownedPeds)
+			{
+				if (want) break;
+				if (!S::DOES_CHAR_EXIST(kv.first) || S::IS_CHAR_DEAD(kv.first) || !S::IS_PED_IN_COMBAT(kv.first)) continue;
+				float x, y, z; S::GET_CHAR_COORDINATES(kv.first, &x, &y, &z);
+				float d = (V3(x, y, z) - m).Len(); if (d < best) { best = d; t = kv.first; }
+			}
+			if (!t) { Log("cmd: no fighting npc near"); return; }
+			Log("cmd: findtarget npc %d (%.1f m)", t, best);
+			FindRefs(t, (uint32_t)CPools::ms_pPedPool->GetAt(g_me), "our player");
+			for (int i = 0; i < 256; i++) if (g_remotes[i].active && g_remotes[i].ped) { char w[32]; std::snprintf(w, sizeof w, "copy of player %d", i); FindRefs(t, (uint32_t)CPools::ms_pPedPool->GetAt(g_remotes[i].ped), w); }
+		}
+		else if (c == "enemyat") // test: a gunman that attacks player <id>'s copy (or us)
+		{
+			int id = 0, nearMe = 0; in >> id >> nearMe;
+			uint32_t m = S::GET_HASH_KEY("M_Y_THIEF");
+			if (!RequestModel(m)) { Log("cmd: enemy model loading, try again"); return; }
+			Ped target = (id == NetGetStats().myId) ? g_me : (g_remotes[id & 255].active ? g_remotes[id & 255].ped : 0);
+			if (!target) { Log("cmd: no player %d", id); return; }
+			float tx, ty, tz; S::GET_CHAR_COORDINATES(nearMe ? g_me : target, &tx, &ty, &tz);
+			Ped e = 0; S::CREATE_CHAR(26, m, tx + (nearMe ? 3.f : 8.f), ty + (nearMe ? 2.f : 6.f), tz, &e, true);
+			if (!e) return;
+			S::GIVE_WEAPON_TO_CHAR(e, 7, 500, false); S::SET_CURRENT_CHAR_WEAPON(e, 7, true);
+			S::TASK_COMBAT(e, target);
+			Log("cmd: enemy %d attacks player %d", e, id);
 		}
 		else if (c == "fireat") // our player fires the weapon in hand 15 m ahead (grenade / molotov / rocket test)
 		{

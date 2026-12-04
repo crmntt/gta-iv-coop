@@ -114,6 +114,7 @@ namespace coop
 				if (S::IS_CHAR_IN_ANY_CAR(p)) return false;
 				S::SWITCH_PED_TO_RAGDOLL(p, 1000, 8000, false, false, false, false);
 				r.ragdolling = true;
+				Log("copy %s: ragdoll like the real one", r.name[0] ? r.name : "of npc");
 			}
 			return true;
 		}
@@ -126,6 +127,25 @@ namespace coop
 			if ((s.pos - V3(x, y, z)).Len() > 2.5f) S::SET_CHAR_COORDINATES_NO_OFFSET(p, s.pos.x, s.pos.y, s.pos.z);
 		}
 		return false;
+	}
+
+	// ------------------------------------------------------------ phone / crouch / cover (players and NPC copies)
+	// Cover is shown as crouching where the real one is (the cover tasks walk to a cover point of their own).
+	static void ApplyPosture(Remote& r, bool duck, bool phone, bool cover, double now)
+	{
+		Ped p = r.ped;
+		if (!p || S::IS_CHAR_IN_ANY_CAR(p)) return;
+		uint8_t posture = (duck ? 1 : 0) | (phone ? 2 : 0) | (cover ? 4 : 0);
+		if (posture != r.posture && r.name[0]) Log("copy of %s: %s%s%s%s", r.name, duck ? "crouching " : "", phone ? "on the phone " : "", cover ? "in cover " : "", posture ? "" : "standing normally");
+		r.posture = posture;
+		if (phone)
+		{
+			int sub = 0;
+			bool has = S::GET_MOBILE_PHONE_TASK_SUB_TASK(p, &sub);
+			if (!r.phoneOn || (!has && now - r.phoneTaskMs > 2000.0)) { S::TASK_USE_MOBILE_PHONE(p, true); r.phoneOn = true; r.phoneTaskMs = now; }
+		}
+		else if (r.phoneOn) { S::TASK_USE_MOBILE_PHONE(p, false); r.phoneOn = false; }
+		if ((duck || cover) && now - r.duckMs > 300.0) { S::SET_CHAR_DUCKING_TIMED(p, 800); r.duckMs = now; }
 	}
 
 	// ------------------------------------------------------------ car radio
