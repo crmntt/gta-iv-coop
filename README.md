@@ -172,9 +172,10 @@ How everything works inside, and the test commands, are in [docs/DEVELOPMENT.md]
 - [x] Launcher with automatic updates
 - [x] Host's GPS route and markers, horn, no-pause, real enemy targets, phone and cover
 - [x] A Co-op menu on the in-game phone
+- [x] A project website: https://crmntt.github.io/gta-iv-coop/
+- [ ] Every story mission tested in co-op: see the [mission checklist](https://crmntt.github.io/gta-iv-coop/missions/) (4 of 91 done so far)
 - [ ] NPC idle animations (drinking, smoking and so on)
 - [ ] Controller buttons for the cutscene skip vote
-- [x] A project website: https://crmntt.github.io/gta-iv-coop/
 - [ ] A public lobby, so room codes work over the internet without port forwarding
 
 See the [open issues](https://github.com/crmntt/gta-iv-coop/issues) for known problems and ideas.
