@@ -1,16 +1,16 @@
 {
-    "version":  "2026.12.04.0740",
-    "protocol":  14,
-    "notes":  "",
+    "version":  "2026.12.04.1002",
+    "protocol":  15,
+    "notes":  "Host\u0027s GPS route, waypoint and yellow markers shared (also for passengers); horn sync; pause menu no longer freezes the other player; enemies aim at the right player and react to hits; phone, cover and crouch shown.",
     "files":  [
                   {
                       "name":  "GTAIVCoop.asi",
-                      "sha256":  "2fc4825894030cb2d914a62a2a94da8abd128b930ebeb7d6458c9f2ceb795606",
-                      "size":  786944
+                      "sha256":  "369a016d5022586f395ac9fe0734084c604ccfe4624e77c2a8bb87e53940d074",
+                      "size":  811008
                   },
                   {
                       "name":  "GTAIVCoopLauncher.exe",
-                      "sha256":  "2e58f45e9d9ca7c1baa0e263e320b849f07df642c63e380e947b2b36d1fac8c8",
+                      "sha256":  "606929f95db16dad2e9afed737500ba5fd5e12dff67a6d6c8eb46c108b6aba8a",
                       "size":  18944
                   }
               ]
