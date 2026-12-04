@@ -31,6 +31,7 @@ if ($Push) {
     git -C $root add release
     git -C $root commit -m "Release $version" -m $(if ($Notes) { $Notes } else { "Protocol $proto." }) -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
     if ($LASTEXITCODE) { throw "commit failed" }
+    $ErrorActionPreference = 'Continue' # git writes its normal push output to stderr
     git -C $root push
     if ($LASTEXITCODE) { throw "push failed" }
     "pushed: players get it next time they open the launcher"
