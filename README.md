@@ -5,6 +5,7 @@
 [![Downloads][downloads-shield]][release-url]
 [![Issues][issues-shield]][issues-url]
 [![Stars][stars-shield]][stars-url]
+[![License: GPL v3][license-shield]][license-url]
 
 <!-- PROJECT HEADER -->
 <br />
@@ -46,6 +47,7 @@
     <li><a href="#building-from-source">Building from source</a></li>
     <li><a href="#roadmap">Roadmap</a></li>
     <li><a href="#contributing">Contributing</a></li>
+    <li><a href="#license">License</a></li>
     <li><a href="#contact">Contact</a></li>
     <li><a href="#acknowledgments">Acknowledgments</a></li>
   </ol>
@@ -191,6 +193,13 @@ To contribute code:
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
+<!-- LICENSE -->
+## License
+
+Distributed under the GNU General Public License v3.0, the same license as [iv-sdk](https://github.com/zolika1351/iv-sdk), which the mod is built on. See [LICENSE](LICENSE) for the full text.
+
+<p align="right">(<a href="#readme-top">back to top</a>)</p>
+
 <!-- CONTACT -->
 ## Contact
 
@@ -222,6 +231,8 @@ GTA IV is made by Rockstar Games. This is a fan mod and is not affiliated with o
 [issues-url]: https://github.com/crmntt/gta-iv-coop/issues
 [stars-shield]: https://img.shields.io/github/stars/crmntt/gta-iv-coop.svg?style=for-the-badge
 [stars-url]: https://github.com/crmntt/gta-iv-coop/stargazers
+[license-shield]: https://img.shields.io/github/license/crmntt/gta-iv-coop.svg?style=for-the-badge
+[license-url]: https://github.com/crmntt/gta-iv-coop/blob/main/LICENSE
 [cpp-shield]: https://img.shields.io/badge/C%2B%2B-00599C?style=for-the-badge&logo=cplusplus&logoColor=white
 [cpp-url]: https://isocpp.org/
 [csharp-shield]: https://img.shields.io/badge/C%23-512BD4?style=for-the-badge&logo=dotnet&logoColor=white
