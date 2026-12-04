@@ -1,0 +1,17 @@
+{
+    "version":  "2026.12.04.0740",
+    "protocol":  14,
+    "notes":  "",
+    "files":  [
+                  {
+                      "name":  "GTAIVCoop.asi",
+                      "sha256":  "2fc4825894030cb2d914a62a2a94da8abd128b930ebeb7d6458c9f2ceb795606",
+                      "size":  786944
+                  },
+                  {
+                      "name":  "GTAIVCoopLauncher.exe",
+                      "sha256":  "2e58f45e9d9ca7c1baa0e263e320b849f07df642c63e380e947b2b36d1fac8c8",
+                      "size":  18944
+                  }
+              ]
+}

@@ -1,0 +1,5 @@
+release/*.asi binary
+release/*.exe binary
+*.asi binary
+*.exe binary
+

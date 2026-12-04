@@ -1,0 +1,22 @@
+# build output
+plugin/build/obj/
+plugin/bin/
+installer/bin/
+*.pdb
+
+# third-party downloads, game files, saves and test output (never public)
+tools/downgrader-v2.2/
+tools/gillian-downgrader-v3.2.1/
+tools/save-backup-*/
+tools/shots/
+backup/
+*.log
+*.out
+*.bak*
+*.orig
+GTAIVCoop_cmd*.txt
+
+# editor / OS
+.vs/
+Thumbs.db
+/dllmain.cpp
