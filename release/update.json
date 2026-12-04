@@ -1,16 +1,16 @@
 {
-    "version":  "2026.12.04.1002",
+    "version":  "2026.12.04.1036",
     "protocol":  15,
-    "notes":  "Host\u0027s GPS route, waypoint and yellow markers shared (also for passengers); horn sync; pause menu no longer freezes the other player; enemies aim at the right player and react to hits; phone, cover and crouch shown.",
+    "notes":  "New: a Co-op menu on the in-game phone (Menu \u003e Co-op): host, join with a room code, see the players, leave. The project is now licensed under GPLv3.",
     "files":  [
                   {
                       "name":  "GTAIVCoop.asi",
-                      "sha256":  "369a016d5022586f395ac9fe0734084c604ccfe4624e77c2a8bb87e53940d074",
-                      "size":  811008
+                      "sha256":  "938b3be258dfbda9cef66931c4bf270a481a90846450ed78919bf873b3c0d371",
+                      "size":  826368
                   },
                   {
                       "name":  "GTAIVCoopLauncher.exe",
-                      "sha256":  "606929f95db16dad2e9afed737500ba5fd5e12dff67a6d6c8eb46c108b6aba8a",
+                      "sha256":  "5b021a650a0ede8bc2d9c158b6f518f0bb8ae550f7d4f4b71959d394fe78c482",
                       "size":  18944
                   }
               ]
