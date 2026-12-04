@@ -50,13 +50,13 @@ Story mode co-op for GTA IV with N players, all playing Niko.
 - `backup/`  notes on where the clean game backup is
 
 ## Status log
-- 2026-12-02: project started; GTA IV (Steam app 12210) installing to F:\SteamLibrary (21 GB).
+- 2026-12-02: project started; GTA IV (Steam app 12210) installing (21 GB).
   Downloaded tools/downgrader-v2.2 (ClonkAndre IVDowngrader v2.2, sha256 98d2f0f1…abafb) and vendor/iv-sdk (zolika1351, dddbd3f).
   Test plugin builds: `plugin\build.ps1` → plugin\bin\GTAIVCoop.asi (VS2022 BuildTools v143, Win32; compat\d3dx9.h stub replaces the DirectX SDK).
-  Clean 1.2.0.59 backup: E:\GTAIV-clean-backup (5,702 files, 22.3 GB).
+  Clean 1.2.0.59 backup kept on another drive (5,702 files, 22.3 GB).
   Downgrade: ClonkAndre v2.2 did the radio downgrade + ZolikaPatch, but its 1080.zip Dropbox link is dead (issue #28), so the exe stayed 1.2.0.59.
   Gillian's GTAIVDowngradeUtilityWPF v3.2.1 (needs .NET 6 desktop runtime) did the exe → 1.0.8.0 (files from GitHub gillian-guide/GTAIVFullDowngradeAssets).
-  Game: F:\SteamLibrary\steamapps\common\Grand Theft Auto IV\GTAIV, ASI loader = xlive.dll (UAL 10.1), ZolikaPatch 7.6.5, commandline.txt has -windowed.
+  Game folder: steamapps\common\Grand Theft Auto IV\GTAIV, ASI loader = xlive.dll (UAL 10.1), ZolikaPatch 7.6.5, commandline.txt has -windowed.
   **Step 0 done:** `build.ps1 -Deploy <game dir>` → GTAIVCoop.asi loads in game and logs Niko's position every second (GTAIVCoop.log in the game dir).
 
 ## Step 2b: shared cars (code in plugin/source/vehicles.inl)
