@@ -70,7 +70,8 @@ namespace coop
 				char tag[16]{};
 				if (GetEnvironmentVariableA("GTAIVCOOP_INSTANCE", tag, sizeof(tag)) && std::strcmp(tag, "1") != 0) g_instanceTag = tag;
 				std::string logName = g_instanceTag.empty() ? "GTAIVCoop_mutex.log" : "GTAIVCoop_mutex_" + g_instanceTag + ".log";
-				g_mlog = std::fopen(logName.c_str(), "w");
+				std::string iniName = g_instanceTag.empty() ? ".\\GTAIVCoop.ini" : ".\\GTAIVCoop_" + g_instanceTag + ".ini";
+				if (GetPrivateProfileIntA("coop", "log", 1, iniName.c_str()) != 0) g_mlog = std::fopen(logName.c_str(), "w"); // log=0: no logs
 				bool ok = PatchIAT(GetModuleHandleA(nullptr), "kernel32.dll", "CreateMutexA", (void*)&HookCreateMutexA, (void**)&g_origCreateMutexA);
 				if (!ok) g_origCreateMutexA = &CreateMutexA;
 				if (g_mlog) { std::fprintf(g_mlog, "instance tag '%s', CreateMutexA hook %s\n", g_instanceTag.c_str(), ok ? "installed" : "NOT FOUND"); std::fflush(g_mlog); }

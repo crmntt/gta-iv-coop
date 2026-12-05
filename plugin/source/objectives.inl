@@ -175,6 +175,7 @@ namespace coop
 
 	static void HandleLocate(int idx, IVNativeCallContext* c)
 	{
+		HookTime ht_;
 		LocateHook& L = g_locates[idx];
 		// the script VM writes the result over the first argument, so keep a copy of the arguments
 		uint32_t a[8]{};

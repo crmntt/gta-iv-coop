@@ -176,6 +176,7 @@ namespace coop
 
 	static void __cdecl H_INIT_CUTSCENE(IVNativeCallContext* c)
 	{
+		HookTime ht_;
 		std::string name = ArgString(c);
 		o_INIT_CUTSCENE(c);
 		Log("cutscene: INIT_CUTSCENE(%s)", name.c_str());
@@ -183,6 +184,7 @@ namespace coop
 	}
 	static void __cdecl H_START_CUTSCENE_NOW(IVNativeCallContext* c)
 	{
+		HookTime ht_;
 		std::string name = ArgString(c);
 		o_START_CUTSCENE_NOW(c);
 		Log("cutscene: START_CUTSCENE_NOW(%s)", name.c_str());
@@ -190,12 +192,14 @@ namespace coop
 	}
 	static void __cdecl H_START_CUTSCENE(IVNativeCallContext* c)
 	{
+		HookTime ht_;
 		o_START_CUTSCENE(c);
 		Log("cutscene: START_CUTSCENE (%s)", g_cut.name.c_str());
 		if (g_cfg.net.mode == NetMode::Host && g_cut.state == 1) { g_cut.state = 2; g_cut.sinceMs = NowMs(); g_cutSendMs = 0; }
 	}
 	static void __cdecl H_HAS_CUTSCENE_LOADED(IVNativeCallContext* c)
 	{
+		HookTime ht_;
 		o_HAS_CUTSCENE_LOADED(c);
 		uint32_t* ret = (uint32_t*)c->m_pReturn;
 		if (!ret || !(ret[0] & 0xFF) || !CutShared() || g_cut.state != 1) return;
@@ -212,12 +216,14 @@ namespace coop
 	static void __cdecl H_STOP_CUTSCENE(IVNativeCallContext* c) { o_STOP_CUTSCENE(c); Log("cutscene: STOP_CUTSCENE"); }
 	static void __cdecl H_CLEAR_CUTSCENE(IVNativeCallContext* c)
 	{
+		HookTime ht_;
 		o_CLEAR_CUTSCENE(c);
 		Log("cutscene: CLEAR_CUTSCENE");
 		if (g_cfg.net.mode == NetMode::Host && g_cut.state) { g_cut.state = 0; g_cutSendMs = 0; }
 	}
 	static void __cdecl H_WAS_CUTSCENE_SKIPPED(IVNativeCallContext* c)
 	{
+		HookTime ht_;
 		o_WAS_CUTSCENE_SKIPPED(c);
 		uint32_t* ret = (uint32_t*)c->m_pReturn;
 		static uint32_t last = 2; uint32_t v = ret ? (ret[0] & 0xFF) : 0;

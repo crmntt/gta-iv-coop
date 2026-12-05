@@ -556,6 +556,15 @@ namespace coop
 
 	struct PerfCounters { int spawnPed = 0, spawnCar = 0, deletes = 0, modelReq = 0, story = 0; };
 	static PerfCounters g_pc;
+	// time spent inside our native hooks (the game's scripts call them; not part of "our code" in the perf line).
+	// Includes the game's own native we pass the call on to, so it's an upper bound. Game thread only.
+	static int64_t g_hookTicks = 0; static uint32_t g_hookCalls = 0; static int g_hookDepth = 0;
+	struct HookTime
+	{
+		LARGE_INTEGER t0;
+		HookTime() { if (!g_hookDepth++) QueryPerformanceCounter(&t0); }
+		~HookTime() { if (!--g_hookDepth) { LARGE_INTEGER t1; QueryPerformanceCounter(&t1); g_hookTicks += t1.QuadPart - t0.QuadPart; g_hookCalls++; } }
+	};
 
 	// CREATE_CAR can only build cars, bikes, boats and helicopters; a hash that isn't a vehicle here fails. (Trains were blamed
 	// for a crash at GTAIV.exe+106440 once, but they create fine in tests: see SafeCreateCar.) Checked once per model.
@@ -1388,7 +1397,16 @@ namespace coop
 void plugin::gameStartupEvent()
 {
 	coop::g_dir = coop::ModuleDir();
-	coop::g_log = std::fopen((coop::g_dir + "\\GTAIVCoop" + coop::InstSuffix() + ".log").c_str(), "w");
+	{
+		// keep the previous run's log (GTAIVCoop.prev.log): a restart must not wipe the session someone asks about
+		// log=0 in the ini (launcher: "Write a log file") writes no log at all
+		std::string base = coop::g_dir + "\\GTAIVCoop" + coop::InstSuffix();
+		if (GetPrivateProfileIntA("coop", "log", 1, (base + ".ini").c_str()) != 0)
+		{
+			MoveFileExA((base + ".log").c_str(), (base + ".prev.log").c_str(), MOVEFILE_REPLACE_EXISTING);
+			coop::g_log = std::fopen((base + ".log").c_str(), "w");
+		}
+	}
 	coop::Log("plugin started, pid %lu", GetCurrentProcessId());
 	plugin::processScriptsEvent::Add(coop::Tick);
 	CreateThread(nullptr, 0, coop::Watchdog, nullptr, 0, nullptr);

@@ -26,6 +26,7 @@ namespace GTAIVCoopLauncher
         readonly string game, ini;
         TextBox nameBox = new TextBox(), joinBox = new TextBox();
         RadioButton solo = new RadioButton(), host = new RadioButton(), join = new RadioButton();
+        CheckBox writeLog = new CheckBox();
         Label hostInfo = new Label(), joinInfo = new Label(), error = new Label();
         Button play = new Button();
 
@@ -39,7 +40,7 @@ namespace GTAIVCoopLauncher
         {
             game = gameDir; ini = Path.Combine(game, "GTAIVCoop.ini");
             Text = "GTA IV Story Co-op";
-            ClientSize = new Size(470, 330);
+            ClientSize = new Size(470, 350);
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false;
             Font = new Font("Segoe UI", 9.5f);
             int y = 14;
@@ -58,6 +59,7 @@ namespace GTAIVCoopLauncher
             joinInfo.Text = "the host's IP address (like 192.168.1.20) or a 6-digit room code"; joinInfo.ForeColor = Color.DimGray; joinInfo.SetBounds(36, y, 420, 20); Controls.Add(joinInfo);
             y += 28;
             error.SetBounds(16, y, 440, 20); error.ForeColor = Color.Firebrick; Controls.Add(error);
+            writeLog.Text = "Write a log file (needed for bug reports)"; writeLog.SetBounds(16, y + 22, 330, 24); Controls.Add(writeLog);
             play.Text = "Play"; play.SetBounds(350, ClientSize.Height - 48, 104, 34); Controls.Add(play);
             AcceptButton = play;
 
@@ -71,6 +73,7 @@ namespace GTAIVCoopLauncher
             string code = Get("join_code", "0");
             joinBox.Text = code != "0" && code.Length == 6 ? code : (Get("host", "") == "127.0.0.1" ? "" : Get("host", ""));
             (mode == "host" ? host : mode == "client" ? join : solo).Checked = true;
+            writeLog.Checked = Get("log", "1") != "0";
             joinBox.TextChanged += delegate { if (joinBox.Text.Length > 0) join.Checked = true; };
             play.Click += delegate { Play(); };
 
@@ -231,6 +234,7 @@ namespace GTAIVCoopLauncher
             string name = nameBox.Text.Trim().Replace("=", "");
             if (name.Length == 0) name = "Niko";
             Set("name", name);
+            Set("log", writeLog.Checked ? "1" : "0");
             if (solo.Checked) { Set("mode", "off"); Set("join_code", "0"); }
             else if (host.Checked) { Set("mode", "host"); Set("join_code", "0"); }
             else

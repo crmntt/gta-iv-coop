@@ -70,6 +70,7 @@ namespace coop
 
 	static void __cdecl TraceHandle(IVNativeCallContext* c, int idx)
 	{
+		HookTime ht_;
 		TraceEnt& t = TE(idx);
 		uint32_t a[16]{}; int n = 0;
 		if (c->m_pArgs) { n = (int)(std::min)(16u, c->m_nArgCount); std::memcpy(a, c->m_pArgs, n * 4); }
@@ -274,6 +275,7 @@ namespace coop
 	static bool g_hwbpSkip = false; // a callback sets it: the native doesn't run, the script just goes on
 	static LONG CALLBACK HwBpHandler(EXCEPTION_POINTERS* e)
 	{
+		HookTime ht_;
 		if (e->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP) return EXCEPTION_CONTINUE_SEARCH;
 		uint32_t eip = e->ContextRecord->Eip;
 		for (int i = 0; i < g_hwbpCount; i++)

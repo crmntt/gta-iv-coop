@@ -230,6 +230,7 @@ namespace coop
 
 	static void HandleFwd(int idx, IVNativeCallContext* c)
 	{
+		HookTime ht_;
 		FwdNative& F = g_fwd[idx];
 		uint32_t a[12]{};
 		if (c->m_pArgs) std::memcpy(a, c->m_pArgs, 4 * (std::min)(12u, c->m_nArgCount));

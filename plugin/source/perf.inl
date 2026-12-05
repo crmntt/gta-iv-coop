@@ -96,13 +96,16 @@ namespace coop
 			int peds = 0, cars = 0;
 			for (CPed* p : CPools::ms_pPedPool) if (p) peds++;
 			for (CVehicle* v : CPools::ms_pVehiclePool) if (v) cars++;
+			static int64_t hookPrev = 0; static uint32_t hookCallsPrev = 0; LARGE_INTEGER qf; QueryPerformanceFrequency(&qf);
+			double hookMs = double(g_hookTicks - hookPrev) * 1000.0 / double(qf.QuadPart); uint32_t hookCalls = g_hookCalls - hookCallsPrev;
+			hookPrev = g_hookTicks; hookCallsPrev = g_hookCalls;
 			static unsigned inPrev = 0, outPrev = 0;
 			const NetStats& ns = NetGetStats();
 			unsigned pin = ns.packetsIn - inPrev, pout = ns.packetsOut - outPrev; inPrev = ns.packetsIn; outPrev = ns.packetsOut;
 
-			Log("perf: %.0f fps | frame ms p50 %.1f p95 %.1f p99 %.1f max %.0f | %d frames over 50 ms, %d over 100 ms | our code avg %.2f max %.1f ms (%s) | "
+			Log("perf: %.0f fps | frame ms p50 %.1f p95 %.1f p99 %.1f max %.0f | %d frames over 50 ms, %d over 100 ms | our code avg %.2f max %.1f ms (%s) | hooks %.2f ms/frame (%u calls/s) | "
 				"created %d chars + %d cars, deleted %d, models asked %d, story calls %d | net %u in %u out | CPU this game %.0f%%, whole PC %.0f%% (%u cores) | %d GTA IV running | pools %d peds %d cars | copies %d",
-				frames / secs, pct(0.5), pct(0.95), pct(0.99), gaps.empty() ? 0.0 : gaps.back(), over50, over100, frames ? oursSum / frames : 0.0, oursMax, oursMaxWhere,
+				frames / secs, pct(0.5), pct(0.95), pct(0.99), gaps.empty() ? 0.0 : gaps.back(), over50, over100, frames ? oursSum / frames : 0.0, oursMax, oursMaxWhere, frames ? hookMs / frames : 0.0, (unsigned)(hookCalls / secs),
 				w.spawnPed, w.spawnCar, w.deletes, w.modelReq, w.story, pin, pout, gameCpu, machineCpu, (unsigned)sysi.dwNumberOfProcessors, copies, peds, cars, (int)g_proxies.size());
 			gaps.clear(); oursSum = 0; oursMax = 0; oursMaxWhere = ""; frames = 0; windowStart = now;
 		}

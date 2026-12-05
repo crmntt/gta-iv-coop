@@ -60,12 +60,14 @@ namespace coop
 	// ------------------------------------------------------------ hooks
 	static void __cdecl HookWait(IVNativeCallContext* c)
 	{
+		HookTime ht_;
 		if (g_cm.active && InNetworkScript()) ((uint32_t*)c->m_pArgs)[0] = 100000000; // park it (more than a day)
 		g_origWait(c);
 	}
 
 	static void __cdecl HookStartScript(IVNativeCallContext* c)
 	{
+		HookTime ht_;
 		uint32_t a0 = PArg(c, 0);
 		const char* name = (const char*)a0;
 		bool net = g_cfg.phoneMenu && a0 > 0x10000 && !IsBadReadPtr(name, 19) && _stricmp(name, "SPcellphoneNetwork") == 0;
@@ -79,6 +81,7 @@ namespace coop
 	static TextGetFn g_textGetOrig = nullptr;
 	static const wchar_t* __fastcall TextGetHook(void* self, void* edx, const char* key)
 	{
+		HookTime ht_;
 		if (g_cfg.phoneMenu && key && key[0] == 'C' && std::strcmp(key, "CP_OPT_NETWORK") == 0) return L"Co-op";
 		return g_textGetOrig(self, edx, key);
 	}
@@ -103,6 +106,7 @@ namespace coop
 	// test input for the phone scripts (pad: d-pad buttons 8-11; controls 77/181 accept, 78/182 back)
 	static void __cdecl HookButton(IVNativeCallContext* c)
 	{
+		HookTime ht_;
 		uint32_t b = PArg(c, 1);
 		g_origButton(c);
 		if (g_fakeKeyFrames <= 0 || !InPhoneScript()) return;
@@ -111,6 +115,7 @@ namespace coop
 	}
 	static void __cdecl HookControl(IVNativeCallContext* c)
 	{
+		HookTime ht_;
 		uint32_t id = PArg(c, 1);
 		g_origControl(c);
 		if (g_fakeKeyFrames <= 0 || !InPhoneScript()) return;
@@ -118,6 +123,7 @@ namespace coop
 	}
 	template <int K> static void __cdecl HookNav(IVNativeCallContext* c)
 	{
+		HookTime ht_;
 		g_origNav[K](c);
 		if (g_fakeKeyFrames > 0 && InPhoneScript() && FakeKey(PK_UP + K)) *(uint32_t*)c->m_pReturn = 1;
 	}
