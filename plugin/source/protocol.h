@@ -64,6 +64,7 @@ namespace coop
 		SF2_ON_FIRE = 1 << 1, // our character is burning
 		SF2_PHONE = 1 << 2,   // our character has the phone out / at the ear
 		SF2_COVER = 1 << 3,   // our character is in cover
+		SF2_CLIMBING = 1 << 4, // our character is on a ladder / climbing (the copy must not fall)
 	};
 
 	enum StateFlags : uint8_t

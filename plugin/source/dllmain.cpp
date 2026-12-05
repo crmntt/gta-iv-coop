@@ -47,6 +47,7 @@ namespace coop
 		float gateMaxSize = 12.f;  // only checks smaller than this count as objectives (bigger ones are "don't leave" leashes)
 		int cutWaitMs = 10000;     // step 5: how long the host's cutscene waits for the others to load it
 		bool joinTeleport = true;  // step 6: a client appears next to the host when it joins
+		bool missionTeleport = true; // a client follows the host when a mission moves the host far away
 		std::vector<int> syncGlobals; // story.inl: script globals the host mirrors to clients (story flags)
 		bool traceUnknown = false;
 		int traceLo = 0, traceHi = 0; // research: also wrap natives with these indexes
@@ -386,6 +387,7 @@ namespace coop
 			g_cfg.net.joinCode = g_cfg.net.mode == NetMode::Client ? (uint32_t)num("join_code", 0) : 0; // launcher: join by room code
 		}
 		g_cfg.joinTeleport = num("join_teleport", 1) != 0;
+		g_cfg.missionTeleport = num("mission_teleport", 1) != 0;
 		g_cfg.net.port = num("port", 27960);
 		g_cfg.net.name = str("name", "Niko");
 		g_cfg.net.echoDelayMs = num("echo_delay_ms", 120);
@@ -598,6 +600,7 @@ namespace coop
 
 	struct PerfCounters { int spawnPed = 0, spawnCar = 0, deletes = 0, modelReq = 0, story = 0; };
 	static PerfCounters g_pc;
+	static bool g_fakeClimb = false; // test command "fakeclimb 1": we report climbing (tests the copy's climb handling without a ladder)
 	// time spent inside our native hooks (the game's scripts call them; not part of "our code" in the perf line).
 	// Includes the game's own native we pass the call on to, so it's an upper bound. Game thread only.
 	static int64_t g_hookTicks = 0; static uint32_t g_hookCalls = 0; static int g_hookDepth = 0;
@@ -841,6 +844,7 @@ namespace coop
 		bool jumpInit = false;
 		int moveState = -1;
 		double lastTaskMs = 0;
+		double carHitSentMs = 0; // combat.inl: our car hit this player's copy (reported, once per 1.5 s)
 		double lastRecvMs = 0;
 		char name[24]{};
 		// debug
@@ -871,7 +875,7 @@ namespace coop
 		uint8_t var[11][2]{};          // clothes applied
 		bool varSet = false;
 		bool phoneOn = false; double phoneTaskMs = 0, duckMs = 0; uint8_t posture = 0; // appearance.inl ApplyPosture
-		bool ragdolling = false; uint8_t swing = 0; double unknownCarSince = 0, driveStart = 0; // swing: next punch animation (combat.inl); vehicles: hand-over in flight / started driving a world car
+		bool ragdolling = false; uint8_t climbMode = 0; double climbStart = 0; uint8_t swing = 0; double unknownCarSince = 0, driveStart = 0; // swing: next punch animation (combat.inl); vehicles: hand-over in flight / started driving a world car
 		uint8_t radioSeqSeen = 0;
 		bool radioInit = false;
 		// walking watchdog (UpdateOnFoot): the player moves but the copy's walk doesn't move it
@@ -979,7 +983,7 @@ namespace coop
 	static bool EnsurePed(Remote& r, const Sample& s)
 	{
 		if (r.ped && S::DOES_CHAR_EXIST(r.ped)) return true;
-		r.ped = 0; r.car = 0; r.carModel = 0; r.blip = 0; r.moveState = -1; // handles die on game reload
+		r.ped = 0; r.car = 0; r.carModel = 0; r.blip = 0; r.moveState = -1; r.climbMode = 0; // handles die on game reload
 		// a full ped pool crashes CREATE_CHAR; another player matters more than a traffic copy, so a smaller margin
 		if (!PoolHasRoom(false, 2)) { r.what = "no room for characters"; return false; }
 		uint32_t model = WantedRemoteModel(*s.latest);
@@ -1031,6 +1035,43 @@ namespace coop
 		r.blip = 0;
 		if (S::DOES_CHAR_EXIST(p)) g_pc.deletes++, S::DELETE_CHAR(&r.ped);
 		r.ped = 0; // EnsurePed makes a new one next frame
+	}
+
+	// The player is climbing (ladder, wall): walking the copy to that spot makes it fall and get snapped up again
+	// and again. First the game's own ladder task is tried (real animation, when the copy stands at the ladder);
+	// if the copy isn't climbing 0.5 s later, it's held in the air (frozen, no fall) and moved along with the player.
+	enum { CLIMB_NONE, CLIMB_TRY, CLIMB_GAME, CLIMB_HOLD };
+	static void ApplyClimbing(Remote& r, const Sample& s, double now)
+	{
+		Ped p = r.ped;
+		if (r.climbMode == CLIMB_NONE)
+		{
+			r.climbMode = CLIMB_TRY; r.climbStart = now; r.moveState = -1;
+			S::TASK_CLIMB_LADDER(p, 0);
+			Log("copy of %s: climbing", r.name);
+		}
+		if (r.climbMode == CLIMB_TRY && now - r.climbStart > 500.0)
+		{
+			r.climbMode = S::IS_PED_CLIMBING(p) ? CLIMB_GAME : CLIMB_HOLD;
+			if (r.climbMode == CLIMB_HOLD) S::FREEZE_CHAR_POSITION(p, true);
+			Log("copy of %s: %s", r.name, r.climbMode == CLIMB_GAME ? "climbs with the game's animation" : "held and moved along (no ladder here)");
+		}
+		float x, y, z; S::GET_CHAR_COORDINATES(p, &x, &y, &z);
+		V3 err = s.pos - V3(x, y, z);
+		r.err = err.Len2D();
+		// the game's climb keeps its own pace: only pulled back when it drifts; held: follows exactly
+		if (r.climbMode != CLIMB_GAME || err.Len2D() > 1.0f || std::fabs(err.z) > 1.5f)
+		{
+			S::SET_CHAR_COORDINATES_NO_OFFSET(p, s.pos.x, s.pos.y, s.pos.z);
+			S::SET_CHAR_HEADING(p, s.heading);
+		}
+		r.what = r.climbMode == CLIMB_GAME ? "climbing" : "climbing (held)";
+	}
+	static void EndClimbing(Remote& r)
+	{
+		if (r.climbMode == CLIMB_NONE) return;
+		if (r.ped && S::DOES_CHAR_EXIST(r.ped)) S::FREEZE_CHAR_POSITION(r.ped, false);
+		r.climbMode = CLIMB_NONE; r.moveState = -1;
 	}
 
 	static void UpdateOnFoot(Remote& r, const Sample& s, double now)
@@ -1233,13 +1274,16 @@ namespace coop
 			CheckRemoteModel(r, *s.latest);
 			if (!EnsurePed(r, s)) continue;
 			ApplyRemoteClothes(r, *s.latest);
+			if (!(s.latest->flags2 & SF2_CLIMBING)) EndClimbing(r); // also when they go straight into a car
 			uint8_t f = s.latest->flags;
 			if (f & SF_PASSENGER) { ApplyPassenger(r, s, now); continue; }
 			if (f & SF_DRIVING) { UpdateDriving(r, s, now); continue; }
 			if (FinishGettingOut(r, s, now)) continue;
 			if (r.car) ReleaseCar(r);
 			ApplyCharFire(r.ped, (s.latest->flags2 & SF2_ON_FIRE) != 0, now);
-			if (ApplyRagdoll(r, (s.latest->flags2 & SF2_RAGDOLL) != 0, s)) { r.what = "ragdoll"; continue; }
+			if (ApplyRagdoll(r, (s.latest->flags2 & SF2_RAGDOLL) != 0, s)) { EndClimbing(r); r.what = "ragdoll"; continue; }
+			if (s.latest->flags2 & SF2_CLIMBING) { ApplyClimbing(r, s, now); continue; }
+			EndClimbing(r);
 			if ((f & SF_ENTERING) && NetIsMultiplayer() && ApplyEntering(r, s, now)) continue;
 			r.enterCar = 0;
 			ApplyPosture(r, (f & SF_DUCKING) != 0, (s.latest->flags2 & SF2_PHONE) != 0, (s.latest->flags2 & SF2_COVER) != 0, now);
@@ -1330,7 +1374,9 @@ namespace coop
 		else
 		{
 			bool inAir = S::IS_CHAR_IN_AIR(ped);
-			if (inAir && !g_wasInAir && st.vel[2] > 1.5f) g_jumpCount++; // took off going up = jump (not a fall)
+			bool climbing = S::IS_PED_CLIMBING(ped) || g_fakeClimb; // ladder, wall, fence: the copy is moved along instead of walked (fakeclimb: test)
+			if (climbing) st.flags2 |= SF2_CLIMBING;
+			if (inAir && !g_wasInAir && st.vel[2] > 1.5f && !climbing) g_jumpCount++; // took off going up = jump (not a fall, not a climb)
 			g_wasInAir = inAir;
 			if (inAir) st.flags |= SF_IN_AIR;
 			if (S::IS_CHAR_DUCKING(ped)) st.flags |= SF_DUCKING;

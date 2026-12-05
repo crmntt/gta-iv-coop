@@ -10,6 +10,7 @@
 namespace coop
 {
 	static bool g_weLockedMissions = false; // client: we set the mission flag
+	static bool g_testNoMissionLock = false; // test command "missionlock 0"
 	// main.sco's own "a mission is running" global. The game's mission flag isn't enough: "main" still starts the
 	// mission (fade, title, cutscene) when Niko walks into a marker unless this is 1. Found by diffing the globals
 	// when the host walked into Roman's marker, then testing each changed one on a client (2026-12-02).
@@ -197,14 +198,17 @@ namespace coop
 		if (CutsceneRunning()) st.flags |= SF_CUTSCENE;
 	}
 
+	static void UpdateHostTeleport(double now, bool client); // below
 	static void UpdateMissions(double now)
 	{
 		const NetStats& ns = NetGetStats();
 		bool host = g_cfg.net.mode == NetMode::Host;
+		// test command "missionlock 0": the client doesn't lock missions (to find out whether the lock breaks ladders)
 		bool client = g_cfg.net.mode == NetMode::Client && ns.joined;
+		bool lock = client && !g_testNoMissionLock;
 
 		uint32_t* G = CTheScripts::m_aGlobalVariables;
-		if (client && G)
+		if (lock && G)
 		{
 			if (g_onMissionOrig < 0) { g_onMissionOrig = (int)G[kMainOnMissionGlobal]; Log("missions: main's mission markers off here (global %d was %d)", kMainOnMissionGlobal, g_onMissionOrig); }
 			G[kMainOnMissionGlobal] = 1;
@@ -215,7 +219,7 @@ namespace coop
 			Log("missions: main's mission markers back on (global %d = %d)", kMainOnMissionGlobal, g_onMissionOrig);
 			g_onMissionOrig = -1;
 		}
-		if (client)
+		if (lock)
 		{
 			if (!S::GET_MISSION_FLAG())
 			{
@@ -251,6 +255,105 @@ namespace coop
 		// entities), so a joined client hides its own copies made by its own scripts - not deleted, its scripts still own them
 		if (client && g_remotes[kHostId].active && !CCutsceneMgr::IsRunning()) HideLocalMissionEntities(now); // (a cutscene's own characters must stay)
 		else if (!g_hiddenCars.empty() || !g_hiddenPeds.empty()) ShowHiddenMissionEntities();
+		UpdateHostTeleport(now, client);
+	}
+
+	// ------------------------------------------------------------ host teleports (client side)
+	// A mission moves the host somewhere else in one frame (after a cutscene, a skip, "go to the safehouse"...).
+	// The client sees the host's copy jump and follows: into a free seat of the host's car, or next to the host.
+	// The host pulled out of their car by the mission (not getting out themself) takes the riders out too.
+	struct HostTeleport
+	{
+		bool have = false;
+		uint32_t seq = 0, timeMs = 0;
+		V3 pos;
+		uint8_t flags = 0;
+		Vehicle car = 0;          // the host's car while they drive it
+		bool pending = false;     // a jump seen, not acted on yet
+		double since = 0;
+	};
+	static HostTeleport g_ht;
+
+	static bool HostTeleportBlocked()
+	{
+		return (g_hostState & SF_CUTSCENE) || CCutsceneMgr::IsRunning() || S::IS_SCREEN_FADED_OUT() || S::IS_CHAR_DEAD(g_me);
+	}
+
+	static void PlaceNextToHost(const PlayerState& h, const char* why)
+	{
+		float a = h.heading * 3.14159265f / 180.f;
+		V3 right(std::cos(a), std::sin(a), 0), fwd(-std::sin(a), std::cos(a), 0);
+		V3 p = V3(h.pos) + right * 2.5f - fwd * 1.0f;
+		if (h.flags & (SF_DRIVING | SF_PASSENGER)) p = V3(h.pos) + right * 3.5f; // beside the car, not under it
+		S::REQUEST_COLLISION_AT_POSN(p.x, p.y, p.z); S::LOAD_SCENE(p.x, p.y, p.z);
+		if (S::IS_CHAR_IN_ANY_CAR(g_me)) S::WARP_CHAR_FROM_CAR_TO_COORD(g_me, p.x, p.y, p.z);
+		else S::SET_CHAR_COORDINATES(g_me, p.x, p.y, p.z);
+		S::SET_CHAR_HEADING(g_me, h.heading);
+		Log("mission teleport: %s - placed next to the host at %.1f %.1f %.1f", why, p.x, p.y, p.z);
+	}
+
+	// true = done (seated, or no point waiting any more), false = keep waiting for the host's car
+	static bool FollowHostTeleport(double now)
+	{
+		Remote& r = g_remotes[kHostId];
+		const PlayerState& h = r.interp.Newest();
+		float x, y, z; S::GET_CHAR_COORDINATES(g_me, &x, &y, &z);
+		if ((V3(h.pos) - V3(x, y, z)).Len() < 25.f) { Log("mission teleport: already near the host"); return true; }
+		if (!(h.flags & SF_DRIVING)) { PlaceNextToHost(h, "host on foot"); return true; }
+		Vehicle car = r.car;
+		bool carHere = car && S::DOES_VEHICLE_EXIST(car);
+		if (carHere) { float cx, cy, cz; S::GET_CAR_COORDINATES(car, &cx, &cy, &cz); carHere = (V3(cx, cy, cz) - V3(h.pos)).Len() < 15.f; }
+		if (!carHere) { if (now - g_ht.since < 3000.0) return false; PlaceNextToHost(h, "host's car not here yet"); return true; }
+		if (S::IS_CHAR_IN_CAR(g_me, car)) return true;
+		unsigned int maxSeats = 0; S::GET_MAXIMUM_NUMBER_OF_PASSENGERS(car, &maxSeats);
+		int myId = NetGetStats().myId;
+		for (unsigned int i = 0; i < maxSeats; i++)
+		{
+			unsigned int seat = (unsigned)((myId - 1 + (int)i) % (int)maxSeats); // player 1 front, 2 back left, ...
+			if (!S::IS_CAR_PASSENGER_SEAT_FREE(car, seat)) continue;
+			S::REQUEST_COLLISION_AT_POSN(h.pos[0], h.pos[1], h.pos[2]); S::LOAD_SCENE(h.pos[0], h.pos[1], h.pos[2]);
+			if (S::IS_CHAR_IN_ANY_CAR(g_me)) S::WARP_CHAR_FROM_CAR_TO_COORD(g_me, h.pos[0], h.pos[1], h.pos[2] + 3.f);
+			S::WARP_CHAR_INTO_CAR_AS_PASSENGER(g_me, car, seat);
+			Log("mission teleport: host is driving - seated in their car (seat %u)", seat);
+			return true;
+		}
+		PlaceNextToHost(h, "no free seat in the host's car");
+		return true;
+	}
+
+	static void UpdateHostTeleport(double now, bool client)
+	{
+		Remote& r = g_remotes[kHostId];
+		if (!client || !g_cfg.missionTeleport || !g_me || !r.active || r.interp.Empty()) { g_ht = HostTeleport{}; return; }
+		const PlayerState& n = r.interp.Newest();
+		if (n.flags & SF_DRIVING) { if (r.car) g_ht.car = r.car; }
+		if (g_ht.have && n.seq != g_ht.seq)
+		{
+			bool mission = ((n.flags | g_ht.flags) & SF_ON_MISSION) != 0;
+			float d = (V3(n.pos) - g_ht.pos).Len();
+			float dt = (std::max)(1.f, float(int32_t(n.timeMs - g_ht.timeMs))) / 1000.f;
+			if (mission && n.health > 0 && d > 30.f && d / dt > 150.f && !g_ht.pending)
+			{
+				g_ht.pending = true; g_ht.since = now;
+				Log("mission teleport: host jumped %.0f m in %.2f s", d, dt);
+			}
+			// pulled out of the car by the mission: was driving (not getting out), now on foot with no exit
+			bool wasIn = (g_ht.flags & SF_DRIVING) && !(g_ht.flags & SF_EXITING);
+			bool nowOut = !(n.flags & (SF_DRIVING | SF_EXITING | SF_ENTERING | SF_PASSENGER));
+			if (mission && wasIn && nowOut && g_ht.car && S::DOES_VEHICLE_EXIST(g_ht.car) && S::IS_CHAR_IN_CAR(g_me, g_ht.car) && !HostTeleportBlocked())
+			{
+				float cx, cy, cz; S::GET_CAR_COORDINATES(g_ht.car, &cx, &cy, &cz);
+				if ((V3(n.pos) - V3(cx, cy, cz)).Len() > 30.f) g_ht.pending = true, g_ht.since = now; // host put far away: follow them
+				else { V3 p = V3(cx, cy, cz); S::WARP_CHAR_FROM_CAR_TO_COORD(g_me, p.x + 2.5f, p.y, p.z + 0.5f); Log("mission teleport: host taken out of the car - out too"); }
+			}
+			if (!(n.flags & SF_DRIVING) && !(n.flags & SF_EXITING)) g_ht.car = 0;
+		}
+		g_ht.have = true; g_ht.seq = n.seq; g_ht.timeMs = n.timeMs; g_ht.pos = V3(n.pos); g_ht.flags = n.flags;
+
+		if (!g_ht.pending) return;
+		if (now - g_ht.since > 60000.0) { g_ht.pending = false; Log("mission teleport: gave up (waited a minute)"); return; }
+		if (HostTeleportBlocked()) { g_ht.since = (std::max)(g_ht.since, now - 2000.0); return; } // cutscene / fade: after it (the car wait restarts)
+		if (FollowHostTeleport(now)) g_ht.pending = false;
 	}
 
 	// one line for the overlay (empty = nothing to say)

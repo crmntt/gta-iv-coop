@@ -360,6 +360,20 @@ namespace coop
 			if (S::IS_CHAR_IN_ANY_CAR(g_me)) { Vehicle v = 0; S::STORE_CAR_CHAR_IS_IN_NO_SAVE(g_me, &v); S::SET_CAR_COORDINATES(v, x, y, z); } // car, passengers and all
 			else S::SET_CHAR_COORDINATES(g_me, x, y, z);
 		}
+		else if (c == "bumpdebug") { int f = 1; in >> f; g_debugBumps = f != 0; }
+		else if (c == "carspeed") // test: "carspeed 15 [heading]" our car goes forward at 15 m/s (ram tests)
+		{
+			if (!S::IS_CHAR_IN_ANY_CAR(g_me)) { Log("cmd: not in a car"); return; }
+			float v = 10.f, h = -1.f; in >> v >> h;
+			Vehicle car = 0; S::STORE_CAR_CHAR_IS_IN_NO_SAVE(g_me, &car);
+			if (h >= 0.f) S::SET_CAR_HEADING(car, h);
+			S::SET_CAR_FORWARD_SPEED(car, v);
+		}
+		else if (c == "warpout") // test: out of the car in one frame, like a mission does it
+		{
+			if (!S::IS_CHAR_IN_ANY_CAR(g_me)) { Log("cmd: not in a car"); return; }
+			V3 p = MyPos(); S::WARP_CHAR_FROM_CAR_TO_COORD(g_me, p.x, p.y + 4.f, p.z);
+		}
 		else if (c == "tpnear")
 		{
 			int id = 0; float dist = 3.f; in >> id >> dist;
@@ -441,6 +455,9 @@ namespace coop
 		else if (c == "shot") g_shotState = 1;
 		else if (c == "fadein") S::DO_SCREEN_FADE_IN(500);
 		else if (c == "heal") S::SET_CHAR_HEALTH(g_me, 200);
+		else if (c == "fakeclimb") { int f = 1; in >> f; g_fakeClimb = f != 0; Log("cmd: fake climbing %d", (int)g_fakeClimb); }
+		else if (c == "missionlock") { int f = 1; in >> f; g_testNoMissionLock = f == 0; Log("cmd: client mission lock %s", f ? "on (normal)" : "OFF (test)"); }
+		else if (c == "climb") { Log("cmd: climbing ped %d player %d | mission flag %d | global %d = %d", (int)S::IS_PED_CLIMBING(g_me), (int)S::IS_PLAYER_CLIMBING(S::CONVERT_INT_TO_PLAYERINDEX(S::GET_PLAYER_ID())), (int)S::GET_MISSION_FLAG(), kMainOnMissionGlobal, (int)CTheScripts::m_aGlobalVariables[kMainOnMissionGlobal]); }
 		else if (c == "missionflag") { int f = 0; in >> f; S::SET_MISSION_FLAG(f != 0); }
 		else if (c == "script")
 		{

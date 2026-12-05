@@ -12,6 +12,7 @@ namespace coop
 {
 	constexpr int kPuppetGroup = 25;            // RELATIONSHIP_GROUP mission 8: rarely used by story scripts
 	constexpr unsigned int kPuppetHealth = 1000;
+	constexpr uint32_t kWeaponCarBump = 0xC0B0; // HitPacket.weapon: our car touched them, no damage on our copy
 
 	struct NpcFight { uint8_t player; double until; };
 	static std::unordered_map<int, NpcFight> g_npcFights; // our real NPC handle -> player it's fighting
@@ -109,7 +110,7 @@ namespace coop
 			// run over by a car we drive?
 			CVehicle* myCar = nullptr;
 			if (S::IS_CHAR_IN_ANY_CAR(g_me)) { Vehicle c = 0; S::STORE_CAR_CHAR_IS_IN_NO_SAVE(g_me, &c); myCar = c ? CPools::ms_pVehiclePool->GetAt(c) : nullptr; }
-			if (myCar && who == (CEntity*)myCar) { hp_.attackerPlayer = NetGetStats().myId; report = true; }
+			if (myCar && who == (CEntity*)myCar) { hp_.attackerPlayer = NetGetStats().myId; report = true; if (victimIsPlayer) r.carHitSentMs = NowMs(); }
 			else if (uint32_t npc = OwnedNetIdOfPtr(who)) // one of our NPCs hit a puppet (e.g. beating a remote player)
 			{
 				hp_.attackerNetId = npc; report = true;
@@ -144,8 +145,42 @@ namespace coop
 		r.baseHealth = hp;
 	}
 
+	// Our car touched another player's copy at speed without hurting it (a copy kept at high health shrugs off a
+	// bump the real one would fall over from): still tell that player "you were hit" so their game knocks them down.
+	static bool g_debugBumps = false; // test command "bumpdebug 1"
+	static void CheckCarBumps(double now)
+	{
+		if (!S::IS_CHAR_IN_ANY_CAR(g_me)) return;
+		Vehicle car = 0; S::STORE_CAR_CHAR_IS_IN_NO_SAVE(g_me, &car);
+		Ped drv = 0; if (car) S::GET_DRIVER_OF_CAR(car, &drv);
+		if (!car || drv != g_me) return;
+		float spd = 0; S::GET_CAR_SPEED(car, &spd);
+		if (spd < 4.f) return;
+		for (int i = 0; i < 256; i++)
+		{
+			Remote& r = g_remotes[i];
+			if (!r.active || !r.ped || !S::DOES_CHAR_EXIST(r.ped) || S::IS_CHAR_IN_ANY_CAR(r.ped)) continue;
+			if (g_debugBumps)
+			{
+				float px, py, pz, cx, cy, cz; S::GET_CHAR_COORDINATES(r.ped, &px, &py, &pz); S::GET_CAR_COORDINATES(car, &cx, &cy, &cz);
+				float d = (V3(px, py, pz) - V3(cx, cy, cz)).Len();
+				unsigned int hp = 0; S::GET_CHAR_HEALTH(r.ped, &hp);
+				if (d < 5.f) Log("bump debug: copy %d %.1f m from our car, touching %d, damaged by car %d, health %u/%u, ragdoll %d", i, d,
+					(int)S::IS_CHAR_TOUCHING_VEHICLE(r.ped, car), (int)S::HAS_CHAR_BEEN_DAMAGED_BY_CAR(r.ped, car), hp, r.baseHealth, (int)S::IS_PED_RAGDOLL(r.ped));
+			}
+			if (now - r.carHitSentMs < 1500.0 || !(S::IS_CHAR_TOUCHING_VEHICLE(r.ped, car) || S::HAS_CHAR_BEEN_DAMAGED_BY_CAR(r.ped, car))) continue;
+			r.carHitSentMs = now;
+			HitPacket h{};
+			h.destId = (uint8_t)i; h.victimIsPlayer = 1; h.amount = 0; h.weapon = kWeaponCarBump;
+			h.attackerPlayer = NetGetStats().myId;
+			NetSendHit(h);
+			Log("hit -> player %d: our car bumped them at %.0f m/s", i, spd);
+		}
+	}
+
 	static void CheckAllPuppetHits()
 	{
+		CheckCarBumps(NowMs());
 		for (int i = 0; i < 256; i++)
 			if (g_remotes[i].active && g_remotes[i].ped) CheckPuppetHit(g_remotes[i], (uint8_t)i, true, 0);
 		for (auto& kv : g_proxies)
@@ -154,6 +189,25 @@ namespace coop
 	}
 
 	// ------------------------------------------------------------ hits others report -> our real characters
+	// Another player's car hit us on their screen: fall over here too, pushed the way their car was going. (Their
+	// copy of us was where we were ~100 ms + ping ago, so our game may not have seen the car touch us at all.)
+	static double g_knockedAt = 0;
+	static void KnockedByPlayerCar(const HitPacket& hp)
+	{
+		if (hp.attackerPlayer == kNoPlayer || hp.attackerPlayer == NetGetStats().myId) return;
+		Remote& a = g_remotes[hp.attackerPlayer];
+		if (!a.active || a.interp.Empty() || !(a.interp.Newest().flags & SF_DRIVING)) return;
+		if (S::IS_CHAR_IN_ANY_CAR(g_me) || S::IS_CHAR_DEAD(g_me) || S::IS_PED_RAGDOLL(g_me) || NowMs() - g_knockedAt < 1500.0) return;
+		V3 v(a.interp.Newest().carVel);
+		float spd = v.Len();
+		if (spd < 3.f) return;
+		g_knockedAt = NowMs();
+		V3 push = v * (1.f / spd) * (std::min)(spd, 20.f) * 0.6f;
+		S::SWITCH_PED_TO_RAGDOLL(g_me, 1000, 2500, false, false, false, false);
+		S::SET_CHAR_VELOCITY(g_me, push.x, push.y, push.z + 2.f);
+		Log("knocked down by player %d's car (%.0f m/s)", hp.attackerPlayer, spd);
+	}
+
 	static void OnHit(const HitPacket& hp)
 	{
 		Ped attacker = PedForTarget(hp.attackerNetId, hp.attackerPlayer);
@@ -161,7 +215,8 @@ namespace coop
 		{
 			if (!g_me) return;
 			Log("we were hit by %s: %u dmg (weapon %u)", hp.attackerPlayer != kNoPlayer ? "a player" : "an npc", hp.amount, hp.weapon);
-			S::DAMAGE_CHAR(g_me, hp.amount, false);
+			if (hp.amount) S::DAMAGE_CHAR(g_me, hp.amount, false);
+			KnockedByPlayerCar(hp);
 			return;
 		}
 		if (ApplyCarHit(hp)) return;
