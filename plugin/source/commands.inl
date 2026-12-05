@@ -20,12 +20,20 @@
 //   skipvote             same as pressing SPACE during a co-op cutscene (vote to skip)
 //   padpress <in> [n]    hold pad input <in> (ePadControls number) for n frames - to find the game's skip input
 //   near                 every car and character within 20 m (copy or our own, who made it, who drives)
+//   raise                cause an access violation we catch (tests error logging and, with log=0, GTAIVCoop_crash.log)
 #include <sstream>
 #include <fstream>
 
 namespace coop
 {
 	static double g_lastCmdPoll = 0;
+
+	// "raise": an access violation we catch ourselves, so the error logging (and with log=0 the crash report) can be tested
+	static void RaiseCaughtError()
+	{
+		__try { *(volatile int*)8 = 1; }
+		__except (EXCEPTION_EXECUTE_HANDLER) {}
+	}
 
 	// ---- "shot": the game saves its own picture (GTAIVCoop_shot[_2].bmp, half size) from the render hook
 	static volatile int g_shotState = 0; // 0 idle, 1 requested, 2.. counting draw calls
@@ -239,6 +247,7 @@ namespace coop
 		else if (c == "phonescale") CmdPhoneScale(in);
 		else if (c == "phonetype") CmdPhoneType(in);
 		else if (c == "time") { int h = 12, m = 0; in >> h >> m; S::SET_TIME_OF_DAY(h, m); Log("cmd: time set to %02d:%02d", h, m); }
+		else if (c == "raise") { Log("cmd: raising a caught access violation (tests the error logging / crash report)"); RaiseCaughtError(); Log("cmd: back from the error, game goes on"); }
 		else if (c == "pools") // how full the vehicle and ped pools are
 		{
 			auto* vp = CPools::ms_pVehiclePool; auto* pp = CPools::ms_pPedPool;

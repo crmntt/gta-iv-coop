@@ -378,7 +378,7 @@ namespace coop
 		{
 			if (S::IS_CHAR_IN_CAR(r.ped, r.car)) S::WARP_CHAR_FROM_CAR_TO_COORD(r.ped, s.pos.x, s.pos.y, s.pos.z + 1.f);
 			if (r.carShared) { if (S::DOES_VEHICLE_EXIST(r.car)) S::LOCK_CAR_DOORS(r.car, 1); }
-			else if (S::DOES_VEHICLE_EXIST(r.car)) g_pc.deletes++, S::DELETE_CAR(&r.car);
+			else if (S::DOES_VEHICLE_EXIST(r.car)) { EmptyCarForDelete(r.car); g_pc.deletes++, S::DELETE_CAR(&r.car); }
 			r.car = 0; r.carModel = 0; r.carShared = false;
 		}
 		r.what = "passenger";

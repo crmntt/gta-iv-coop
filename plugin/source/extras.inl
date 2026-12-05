@@ -251,7 +251,7 @@ namespace coop
 
 	static bool MakePickup(NetPickup& n)
 	{
-		if (!RequestModel(n.model)) return false;
+		if (!CanCopyObjectModel(n.model) || !RequestModel(n.model)) return false; // only a real object model makes a pickup
 		S::CREATE_PICKUP_WITH_AMMO(n.model, g_pickupType, n.ammo, n.pos.x, n.pos.y, n.pos.z, &n.pk);
 		return n.pk != 0;
 	}

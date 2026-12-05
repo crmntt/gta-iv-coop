@@ -496,6 +496,18 @@ namespace coop
 		}
 	}
 
+	// "still here" once a second while we have nothing to send (our player is dead / busted / loading): without it
+	// the others drop us after 5 s and delete everything of ours, cars they ride in included
+	void NetKeepAlive(double nowMs)
+	{
+		static double last = 0;
+		if (g_sock == INVALID_SOCKET || nowMs - last < 1000.0) return;
+		last = nowMs;
+		PacketHeader ping = MakeHeader(PKT_PING);
+		if (g_cfg.mode == NetMode::Host) { for (int i = 1; i < kMaxPlayers; i++) if (g_peers[i].used) SendTo(&ping, sizeof ping, g_peers[i].addr); }
+		else if (g_cfg.mode == NetMode::Client && g_stats.joined) SendTo(&ping, sizeof ping, g_hostAddr);
+	}
+
 	void NetSendState(PlayerState s, double nowMs)
 	{
 		s.seq = ++g_seq;

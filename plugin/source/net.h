@@ -47,6 +47,7 @@ namespace coop
 	void NetPoll(double nowMs, const StateHandler& onState, const LeaveHandler& onLeave, const WorldHandler& onWorld);
 	// Send our own state (playerId is filled in by the net layer).
 	void NetSendState(PlayerState s, double nowMs);
+	void NetKeepAlive(double nowMs); // while our player is dead / busted: only "still here"
 	// Send a world packet (WorldHeader + payload). ownerId is filled in. No-op in echo/off mode.
 	void NetSendWorld(void* packet, int len);
 	bool NetIsMultiplayer(); // host or client (not echo/off)

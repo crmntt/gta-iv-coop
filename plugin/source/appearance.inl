@@ -78,7 +78,8 @@ namespace coop
 		// A second character with Niko's model (PLAYER) crashes the game soon after it's made (GTAIV.exe+9010A7,
 		// tested early and 20 s in): that model only works as a real player. Niko's copy uses remote_model.
 		if (st.model == niko) return (uint32_t)S::GET_HASH_KEY(g_cfg.remoteModel.c_str());
-		return st.model ? st.model : (uint32_t)S::GET_HASH_KEY(g_cfg.remoteModel.c_str());
+		// a model this game doesn't have (their model mod) or that isn't a character: the default copy model instead
+		return st.model && CanCopyPedModel(st.model) ? st.model : (uint32_t)S::GET_HASH_KEY(g_cfg.remoteModel.c_str());
 	}
 
 	// model changed (a client joined and became the multiplayer character): make a new copy

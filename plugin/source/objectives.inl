@@ -250,6 +250,22 @@ namespace coop
 
 	static void AddNativeHook(uint32_t hash, NativeFn thunk, NativeFn* orig, const char* name) { g_hookReqs.push_back({ hash, thunk, orig, name, 0, false }); }
 
+	// The scan reads memory the game owns; another game thread (streaming, audio, the renderer) can free a region
+	// between VirtualQuery and our read. These helpers catch that, and the region is simply skipped.
+	// SafeScanWords: indexes of words in [lo, hi] from `from` on; returns where to go on (nw = done, SIZE_MAX = region gone)
+	static size_t SafeScanWords(const uint32_t* w, size_t from, size_t nw, uint32_t lo, uint32_t hi, size_t* out, int maxOut, int* nOut)
+	{
+		*nOut = 0;
+		__try
+		{
+			for (size_t i = from; i < nw; i++)
+				if (w[i] >= lo && w[i] <= hi) { out[(*nOut)++] = i; if (*nOut == maxOut) return i + 1; }
+			return nw;
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER) { return (size_t)-1; }
+	}
+	static bool SafeWriteU32(uint32_t* p, uint32_t v) { __try { *p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+
 	static int PatchTableSlots(uint8_t* skipLo, uint8_t* skipHi, uint8_t* stackLo, uint8_t* stackHi, uint8_t** firstHit)
 	{
 		int patched = 0, count = 0;
@@ -271,24 +287,35 @@ namespace coop
 			if (b < skipHi && e > skipLo) return;    // our own module
 			if (b < stackHi && e > stackLo) return;  // our stack (locals hold the same numbers)
 			uint32_t* w = (uint32_t*)b; size_t nw = mbi.RegionSize / 4;
-			for (size_t i = 1; i + 1 < nw; i++)
+			if (nw < 3) return;
+			static size_t cand[4096];
+			for (size_t from = 1; from + 1 < nw;)
 			{
-				uint32_t v = w[i];
-				if (v < fmin || v > fmax) continue;
-				auto range = byFn.equal_range(v);
-				for (auto it = range.first; it != range.second; ++it)
+				int nc = 0;
+				size_t next = SafeScanWords(w, from, nw - 1, fmin, fmax, cand, 4096, &nc);
+				for (int c = 0; c < nc; c++)
 				{
-					auto& r = g_hookReqs[it->second];
-					if (*r.orig) continue;
-					if (w[i - 1] != r.hash && w[i + 1] != r.hash) continue;
-					DWORD old; VirtualProtect(&w[i], 4, PAGE_EXECUTE_READWRITE, &old);
-					w[i] = (uint32_t)r.thunk;
-					VirtualProtect(&w[i], 4, old, &old);
-					*r.orig = (NativeFn)r.fn;
-					if (firstHit && !*firstHit) *firstHit = (uint8_t*)&w[i];
-					patched++;
-					break;
+					size_t i = cand[c];
+					uint32_t v = 0, before = 0, after = 0;
+					if (!SafeU32((uint32_t)&w[i], v) || !SafeU32((uint32_t)&w[i - 1], before) || !SafeU32((uint32_t)&w[i + 1], after)) continue;
+					auto range = byFn.equal_range(v);
+					for (auto it = range.first; it != range.second; ++it)
+					{
+						auto& r = g_hookReqs[it->second];
+						if (*r.orig) continue;
+						if (before != r.hash && after != r.hash) continue;
+						DWORD old; if (!VirtualProtect(&w[i], 4, PAGE_EXECUTE_READWRITE, &old)) continue;
+						bool ok = SafeWriteU32(&w[i], (uint32_t)r.thunk);
+						VirtualProtect(&w[i], 4, old, &old);
+						if (!ok) continue;
+						*r.orig = (NativeFn)r.fn;
+						if (firstHit && !*firstHit) *firstHit = (uint8_t*)&w[i];
+						patched++;
+						break;
+					}
 				}
+				if (next == (size_t)-1) { Log("natives: a memory region went away while scanning it - skipped"); break; }
+				from = next;
 			}
 		};
 		MEMORY_BASIC_INFORMATION mbi;

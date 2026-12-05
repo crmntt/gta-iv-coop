@@ -272,6 +272,7 @@ namespace coop
 	struct HwBp { uint32_t addr; const char* name; uint32_t hits; void(*cb)(IVNativeCallContext*); };
 	static HwBp g_hwbp[4];
 	static int g_hwbpCount = 0;
+	static volatile bool g_timeWatch = false; // research: data breakpoint on the game clock (below)
 	static bool g_hwbpSkip = false; // a callback sets it: the native doesn't run, the script just goes on
 	static LONG CALLBACK HwBpHandler(EXCEPTION_POINTERS* e)
 	{
@@ -312,7 +313,17 @@ namespace coop
 				e->ContextRecord->Dr6 = 0;
 				return EXCEPTION_CONTINUE_EXECUTION;
 			}
-		Log("hwbp: single step at %s not ours (dr6 %08X, %d breakpoints)", AddrName(eip).c_str(), e->ContextRecord->Dr6, g_hwbpCount);
+		// A debug-register hit we have no entry for: the table was changed (switching host / client / solo) but the
+		// registers are only rewritten a moment later by HwBpApply's thread. Nobody else handles it, and an unhandled
+		// single step closes the game, so step over it. (The time watch uses DR0 for data and handles its own.)
+		if ((e->ContextRecord->Dr6 & 0xF) && !g_timeWatch)
+		{
+			static int logged = 0;
+			if (logged++ < 5) Log("hwbp: breakpoint at %s hit after it was removed - stepped over", AddrName(eip).c_str());
+			e->ContextRecord->EFlags |= 0x10000; // resume flag
+			e->ContextRecord->Dr6 = 0;
+			return EXCEPTION_CONTINUE_EXECUTION;
+		}
 		return EXCEPTION_CONTINUE_SEARCH;
 	}
 	static DWORD WINAPI HwBpApply(void*)
@@ -331,7 +342,7 @@ namespace coop
 		return 0;
 	}
 	// ---- research: who writes the game clock backwards (data write breakpoint on CTimer::m_snTimeInMilliseconds)
-	static volatile bool g_timeWatch = false; static uint32_t g_twLast = 0; static int g_twLogs = 0;
+	static uint32_t g_twLast = 0; static int g_twLogs = 0;
 	static LONG CALLBACK TimeWatchHandler(EXCEPTION_POINTERS* e)
 	{
 		if (!g_timeWatch || e->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP || !(e->ContextRecord->Dr6 & 1)) return EXCEPTION_CONTINUE_SEARCH;

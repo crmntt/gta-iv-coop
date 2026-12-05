@@ -60,15 +60,56 @@ namespace coop
 	static FILE* g_log = nullptr;
 	static std::string g_dir;
 
+	// log=0: nothing is written while things go well, but the last lines are kept in memory, and an error (exception)
+	// or a frozen game writes them to GTAIVCoop_crash.log (see CrashReport) - a crash always leaves something to read.
+	constexpr int kRecentLines = 80;
+	static char g_recent[kRecentLines][700]; // an EXCEPTION line with its stack is ~500 characters
+	static int g_recentN = 0;
+	static CRITICAL_SECTION g_logLock;
+	static bool g_logLockInit = [] { InitializeCriticalSection(&g_logLock); return true; }();
+	static FILE* g_crashLog = nullptr;
+
 	static void Log(const char* fmt, ...)
 	{
-		if (!g_log) return;
 		va_list ap; va_start(ap, fmt);
-		std::fprintf(g_log, "[%9.1f] ", NowMs() / 1000.0);
-		std::vfprintf(g_log, fmt, ap);
-		std::fputc('\n', g_log);
-		std::fflush(g_log);
+		if (g_log)
+		{
+			std::fprintf(g_log, "[%9.1f] ", NowMs() / 1000.0);
+			std::vfprintf(g_log, fmt, ap);
+			std::fputc('\n', g_log);
+			std::fflush(g_log);
+		}
+		else
+		{
+			EnterCriticalSection(&g_logLock);
+			char* line = g_recent[g_recentN++ % kRecentLines];
+			int n = std::snprintf(line, sizeof g_recent[0], "[%9.1f] ", NowMs() / 1000.0);
+			std::vsnprintf(line + n, sizeof g_recent[0] - n, fmt, ap);
+			if (g_crashLog) { std::fputs(line, g_crashLog); std::fputc('\n', g_crashLog); std::fflush(g_crashLog); } // after the report started
+			LeaveCriticalSection(&g_logLock);
+		}
 		va_end(ap);
+	}
+
+	// with the log off: start GTAIVCoop_crash.log (once per run) with the lines kept in memory; later lines follow
+	static void CrashReport(const char* why)
+	{
+		if (g_log || g_dir.empty()) return;
+		EnterCriticalSection(&g_logLock);
+		if (!g_crashLog)
+		{
+			g_crashLog = std::fopen((g_dir + "\\GTAIVCoop_crash" + InstSuffix() + ".log").c_str(), "w");
+			if (g_crashLog)
+			{
+				SYSTEMTIME t; GetLocalTime(&t);
+				std::fprintf(g_crashLog, "GTA IV Co-op problem report (the log was off, so only this was written) - %04d-%02d-%02d %02d:%02d:%02d, reason: %s\n"
+					"Send this file with your bug report. The last %d log lines before it happened:\n\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, why, kRecentLines);
+				int first = g_recentN > kRecentLines ? g_recentN - kRecentLines : 0;
+				for (int i = first; i < g_recentN; i++) { std::fputs(g_recent[i % kRecentLines], g_crashLog); std::fputc('\n', g_crashLog); }
+				std::fflush(g_crashLog);
+			}
+		}
+		LeaveCriticalSection(&g_logLock);
 	}
 
 	// step-by-step trace for crash hunting: logs (flushed) every game call for a few hundred frames after a spawn
@@ -114,6 +155,7 @@ namespace coop
 			std::string n = AddrName(v); if (n.empty()) { char b[16]; std::snprintf(b, sizeof b, "%08X", v); n = b; }
 			st += " " + n; found++;
 		}
+		CrashReport("an error (exception) in the game");
 		Log("EXCEPTION %08X at %s (data %08X) thread %u in %s native %s eax=%08X ecx=%08X edx=%08X esi=%08X edi=%08X | stack:%s", code, AddrName(eip).c_str(), addr,
 			GetCurrentThreadId(), g_where ? (const char*)g_where : "-", g_nativeNow ? (const char*)g_nativeNow : "-", e->ContextRecord->Eax, e->ContextRecord->Ecx, e->ContextRecord->Edx, e->ContextRecord->Esi, e->ContextRecord->Edi, st.c_str());
 		return EXCEPTION_CONTINUE_SEARCH;
@@ -157,7 +199,7 @@ namespace coop
 		{
 			Sleep(500);
 			LONG f = g_frames;
-			if (f == last && f > 0) { if (++stuck == 6) Log("WATCHDOG: no frame finished for 3 s - stuck at: %s (native %s)", (const char*)g_where, g_nativeNow ? (const char*)g_nativeNow : "-"); if (stuck == 6 || stuck == 12) DumpMainStack(); }
+			if (f == last && f > 0) { if (++stuck == 6) CrashReport("the game froze (no frame for 3 s)"); if (stuck == 6) Log("WATCHDOG: no frame finished for 3 s - stuck at: %s (native %s)", (const char*)g_where, g_nativeNow ? (const char*)g_nativeNow : "-"); if (stuck == 6 || stuck == 12) DumpMainStack(); }
 			else { if (stuck >= 6) Log("WATCHDOG: frames running again (was stuck at %s)", (const char*)g_where); stuck = 0; }
 			last = f;
 		}
@@ -582,6 +624,25 @@ namespace coop
 	// A full vehicle or ped pool crashes CREATE_CAR / CREATE_CHAR inside the game (tested with "fillcars": GTAIV.exe+80BAFE
 	// at 140 of 140 cars). Copies of other players' things stop being made a little before that, which leaves room for
 	// the game's own cars and people and for mission scripts.
+	// Deleting a car with someone in it leaves that character pointing at a car that no longer exists (crash, often
+	// later). Everyone in it - our player, other players' copies, anyone - is put on the street next to it first.
+	static void EmptyCarForDelete(Vehicle car)
+	{
+		if (!car || !S::DOES_VEHICLE_EXIST(car)) return;
+		float x, y, z; S::GET_CAR_COORDINATES(car, &x, &y, &z);
+		auto out = [&](Ped p, float side) {
+			if (!p || !S::DOES_CHAR_EXIST(p) || !S::IS_CHAR_IN_ANY_CAR(p)) return;
+			S::WARP_CHAR_FROM_CAR_TO_COORD(p, x + side, y, z + 1.f);
+		};
+		Ped d = 0; S::GET_DRIVER_OF_CAR(car, &d); out(d, -2.f);
+		unsigned int seats = 0; S::GET_MAXIMUM_NUMBER_OF_PASSENGERS(car, &seats);
+		for (unsigned int i = 0; i < seats && i < 8; i++)
+		{
+			if (S::IS_CAR_PASSENGER_SEAT_FREE(car, i)) continue;
+			Ped p = 0; S::GET_CHAR_IN_CAR_PASSENGER_SEAT(car, i, &p); out(p, 2.f + i);
+		}
+	}
+
 	static bool PoolHasRoom(bool car, uint32_t spare = 12)
 	{
 		if (car) { auto* p = CPools::ms_pVehiclePool; return p && p->m_nUsed + spare < p->m_nCount; }
@@ -617,8 +678,24 @@ namespace coop
 		return *out != 0;
 	}
 
+	// Models come from other players' games (a model mod there, an older version, a bad packet): anything the game
+	// doesn't have is never requested or created, and characters / pickups must be built from the right kind of model.
+	static bool ModelExists(uint32_t hash)
+	{
+		static std::unordered_map<uint32_t, bool> known;
+		auto it = known.find(hash);
+		if (it != known.end()) return it->second;
+		bool ok = hash && S::IS_MODEL_IN_CDIMAGE(hash);
+		known[hash] = ok;
+		if (!ok) Log("models: %08X isn't in this game (another player's model mod?) - not used", hash);
+		return ok;
+	}
+	static bool CanCopyPedModel(uint32_t hash) { return ModelExists(hash) && S::IS_THIS_MODEL_A_PED(hash); }
+	static bool CanCopyObjectModel(uint32_t hash) { return ModelExists(hash) && !S::IS_THIS_MODEL_A_PED(hash) && !S::IS_THIS_MODEL_A_VEHICLE(hash); }
+
 	static bool RequestModel(uint32_t hash)
 	{
+		if (!ModelExists(hash)) return false;
 		if (S::HAS_MODEL_LOADED(hash)) return true;
 		g_pc.modelReq++;
 		CStreaming::ScriptRequestModel((int32_t)hash);
@@ -827,7 +904,7 @@ namespace coop
 		r.blip = 0;
 		if (r.ped && S::DOES_CHAR_EXIST(r.ped))
 		{
-			if (r.car && S::DOES_VEHICLE_EXIST(r.car) && S::IS_CHAR_IN_ANY_CAR(r.ped))
+			if (S::IS_CHAR_IN_ANY_CAR(r.ped)) // driver or passenger (a passenger copy has no r.car): never delete it seated
 			{
 				float x, y, z; S::GET_CHAR_COORDINATES(r.ped, &x, &y, &z);
 				S::WARP_CHAR_FROM_CAR_TO_COORD(r.ped, x, y, z + 1.f);
@@ -836,7 +913,7 @@ namespace coop
 		}
 		r.ped = 0;
 		if (r.car && r.carShared && S::DOES_VEHICLE_EXIST(r.car)) S::LOCK_CAR_DOORS(r.car, 1);
-		else if (r.car && S::DOES_VEHICLE_EXIST(r.car)) g_pc.deletes++, S::DELETE_CAR(&r.car);
+		else if (r.car && S::DOES_VEHICLE_EXIST(r.car)) { EmptyCarForDelete(r.car); g_pc.deletes++, S::DELETE_CAR(&r.car); } // we may ride in it
 		r.car = 0; r.carModel = 0; r.moveState = -1; r.carShared = false;
 	}
 
@@ -903,6 +980,8 @@ namespace coop
 	{
 		if (r.ped && S::DOES_CHAR_EXIST(r.ped)) return true;
 		r.ped = 0; r.car = 0; r.carModel = 0; r.blip = 0; r.moveState = -1; // handles die on game reload
+		// a full ped pool crashes CREATE_CHAR; another player matters more than a traffic copy, so a smaller margin
+		if (!PoolHasRoom(false, 2)) { r.what = "no room for characters"; return false; }
 		uint32_t model = WantedRemoteModel(*s.latest);
 		if (!RequestModel(model)) { r.what = "loading model"; return false; }
 		if (g_cfg.traceSpawns) g_trace = 300; // per-call trace (each line is a flushed disk write: only when asked for)
@@ -1093,9 +1172,9 @@ namespace coop
 		}
 		if (!r.car)
 		{
+			if (!CanCopyCarModel(st.carModel)) { r.what = "car can't be copied"; return; } // check before loading anything
 			if (!RequestModel(st.carModel)) { r.what = "loading car"; return; }
 			TR("CREATE_CAR");
-			if (!CanCopyCarModel(st.carModel)) { r.what = "car can't be copied"; return; }
 			g_pc.spawnCar++, SafeCreateCar(st.carModel, s.pos.x, s.pos.y, s.pos.z, &r.car, "player car", 2);
 			if (!r.car) { r.what = "car create failed"; return; }
 			r.carModel = st.carModel;
@@ -1374,6 +1453,7 @@ namespace coop
 			mark("UpdateAppearance"); UpdateAppearance(now, me);
 		mark("UpdateExtras"); UpdateExtras(now, me);
 		}
+		else if (NetIsMultiplayer()) NetKeepAlive(now); // dead / busted: stay in the session
 		mark("UpdatePhone"); UpdatePhone(now);
 		mark("UpdateCoopMenu"); UpdateCoopMenu(now);
 		mark("DrawOverlay"); DrawOverlay(now);

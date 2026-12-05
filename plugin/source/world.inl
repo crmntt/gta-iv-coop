@@ -147,6 +147,7 @@ namespace coop
 		}
 		else if (p.car && S::DOES_VEHICLE_EXIST(p.car))
 		{
+			EmptyCarForDelete(p.car); // e.g. we ride in the copy of the host's car and the host died / left
 			g_pc.deletes++, S::DELETE_CAR(&p.car);
 		}
 		p.car = 0;
@@ -263,6 +264,7 @@ namespace coop
 		ped = 0; p.puppet.moveState = -1;
 		if (spawnBudget <= 0) return false;
 		if (!PoolHasRoom(false)) return false; // a full ped pool crashes CREATE_CHAR
+		if (!CanCopyPedModel(p.model)) return false; // not a character model in this game: CREATE_CHAR would crash
 		if (!RequestModel(p.model)) return false;
 		spawnBudget--;
 		g_pc.spawnPed++, S::CREATE_CHAR(26, p.model, s.pos.x, s.pos.y, s.pos.z, &ped, true);
@@ -290,7 +292,9 @@ namespace coop
 		// timeouts
 		for (auto it = g_proxies.begin(); it != g_proxies.end();)
 		{
-			if (now - it->second.lastRecv > kProxyTimeoutMs) { DespawnProxy(it->second); it = g_proxies.erase(it); }
+			// a car we sit in stays while its owner is quiet (dead, busted, in a menu); it goes when the owner leaves
+			bool weRideIt = it->second.kind == EK_CAR && it->second.car && g_me && S::DOES_VEHICLE_EXIST(it->second.car) && S::IS_CHAR_IN_CAR(g_me, it->second.car);
+			if (now - it->second.lastRecv > kProxyTimeoutMs && !weRideIt) { DespawnProxy(it->second); it = g_proxies.erase(it); }
 			else ++it;
 		}
 
@@ -347,6 +351,7 @@ namespace coop
 						else if (now - p.deadSince > 2000.0)
 						{
 							Log("world: copy of npc %08X died here but the real one lives - remaking it", kv.first);
+							if (S::IS_CHAR_IN_ANY_CAR(ped)) { float x, y, z; S::GET_CHAR_COORDINATES(ped, &x, &y, &z); S::WARP_CHAR_FROM_CAR_TO_COORD(ped, x, y, z + 1.f); }
 							g_pc.deletes++, S::DELETE_CHAR(&p.puppet.ped);
 							p.puppet.ped = 0; p.deadSince = 0;
 						}
