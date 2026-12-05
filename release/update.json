@@ -1,16 +1,16 @@
 {
-    "version":  "2026.12.04.1043",
+    "version":  "2026.12.04.2252",
     "protocol":  15,
-    "notes":  "Maintenance: the built files no longer include the developer\u0027s local folder path. No gameplay changes.",
+    "notes":  "Fixes a crash to desktop when the client copies the host\u0027s traffic: car copies are now created inside a crash guard, and copies stop before the game\u0027s vehicle/ped limits are reached.",
     "files":  [
                   {
                       "name":  "GTAIVCoop.asi",
-                      "sha256":  "04f5fc3b3531a1a7b860dc9f21f5cbc888644d0c2139cb9ada2c3e51eab17ad2",
-                      "size":  826368
+                      "sha256":  "c57839a9094eed65d2cd66d2f4f75687f1666d1c5142a006f23ce3a7243a1ea5",
+                      "size":  830464
                   },
                   {
                       "name":  "GTAIVCoopLauncher.exe",
-                      "sha256":  "f5b1c371fef49e90750bf9e08e7d7c769925134a34bcb0a7fdcbf27464c17360",
+                      "sha256":  "faca3fbc2816ee977ce573215408c060a5ff0da5871bbf052f3531a291cd9b5b",
                       "size":  18944
                   }
               ]
