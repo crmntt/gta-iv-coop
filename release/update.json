@@ -1,16 +1,16 @@
 {
-    "version":  "2026.12.04.2252",
+    "version":  "2026.12.05.0806",
     "protocol":  15,
-    "notes":  "Fixes a crash to desktop when the client copies the host\u0027s traffic: car copies are now created inside a crash guard, and copies stop before the game\u0027s vehicle/ped limits are reached.",
+    "notes":  "Launcher: new \u0027Write a log file\u0027 checkbox (on by default; turn it off if you don\u0027t want log files). The previous session\u0027s log is now kept as GTAIVCoop.prev.log, and the log measures more of the mod\u0027s work for performance reports.",
     "files":  [
                   {
                       "name":  "GTAIVCoop.asi",
-                      "sha256":  "c57839a9094eed65d2cd66d2f4f75687f1666d1c5142a006f23ce3a7243a1ea5",
-                      "size":  830464
+                      "sha256":  "4e3f3b445078bce989f65276b30c67c3947f180859b8dfb5a2219be66c4c6120",
+                      "size":  836096
                   },
                   {
                       "name":  "GTAIVCoopLauncher.exe",
-                      "sha256":  "faca3fbc2816ee977ce573215408c060a5ff0da5871bbf052f3531a291cd9b5b",
+                      "sha256":  "844b83b7d353cfbbfd82112f85249e226f283d555551d808949b55a5b609428e",
                       "size":  18944
                   }
               ]
