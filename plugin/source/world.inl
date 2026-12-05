@@ -239,7 +239,7 @@ namespace coop
 		if (!CanCopyCarModel(p.model)) return false; // trains and non-vehicles crash CREATE_CAR (an older host may still send them)
 		if (!RequestModel(p.model)) return false;
 		spawnBudget--;
-		g_pc.spawnCar++, S::CREATE_CAR(p.model, s.pos.x, s.pos.y, s.pos.z, &p.car, true);
+		g_pc.spawnCar++, SafeCreateCar(p.model, s.pos.x, s.pos.y, s.pos.z, &p.car, "traffic copy");
 		if (!p.car) return false;
 		// CREATE_CAR treats the height as "about here" and drops the car from above the ground: put it exactly where
 		// the real one is instead (the sent position is the car's own), so it doesn't fall or drive down into place
@@ -262,6 +262,7 @@ namespace coop
 		if (ped && S::DOES_CHAR_EXIST(ped)) return true;
 		ped = 0; p.puppet.moveState = -1;
 		if (spawnBudget <= 0) return false;
+		if (!PoolHasRoom(false)) return false; // a full ped pool crashes CREATE_CHAR
 		if (!RequestModel(p.model)) return false;
 		spawnBudget--;
 		g_pc.spawnPed++, S::CREATE_CHAR(26, p.model, s.pos.x, s.pos.y, s.pos.z, &ped, true);
@@ -780,8 +781,9 @@ namespace coop
 				if (kv.second.car || kv.second.puppet.ped) spawned++;
 				if (kv.second.kind == EK_CAR && kv.second.drive.err > worstErr) worstErr = kv.second.drive.err;
 			}
-			Log("world: %s | copies %d cars + %d peds (%d spawned) | worst car err %.2fm | sending %d | removed on others' side %d peds %d cars",
-				g_suppressed ? "traffic from other player" : g_splitActive ? "own traffic, split with others" : "own traffic", pc, pp, spawned, worstErr, g_sentLastCycle, g_splitDeleted[0], g_splitDeleted[1]);
+			Log("world: %s | copies %d cars + %d peds (%d spawned) | worst car err %.2fm | sending %d | removed on others' side %d peds %d cars | pools: cars %u/%u peds %u/%u",
+				g_suppressed ? "traffic from other player" : g_splitActive ? "own traffic, split with others" : "own traffic", pc, pp, spawned, worstErr, g_sentLastCycle, g_splitDeleted[0], g_splitDeleted[1],
+				CPools::ms_pVehiclePool->m_nUsed, CPools::ms_pVehiclePool->m_nCount, CPools::ms_pPedPool->m_nUsed, CPools::ms_pPedPool->m_nCount);
 			g_splitDeleted[0] = g_splitDeleted[1] = 0;
 		}
 		RebuildIgnoreSet(); // proxies may have been created this frame

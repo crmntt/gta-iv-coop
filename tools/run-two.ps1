@@ -14,9 +14,10 @@ if ($Build) {
     "GTA IV is already running; close it first (or use -Build to close and rebuild)."; exit 1
 }
 
-Start-Process -FilePath "$game\GTAIV.exe" -WorkingDirectory $game
+# always windowed, whatever commandline.txt says (setup only adds -windowed when asked)
+Start-Process -FilePath "$game\GTAIV.exe" -WorkingDirectory $game -ArgumentList '-windowed'
 Start-Sleep -Seconds $Gap
 $env:GTAIVCOOP_INSTANCE = '2'
-Start-Process -FilePath "$game\GTAIV.exe" -WorkingDirectory $game
+Start-Process -FilePath "$game\GTAIV.exe" -WorkingDirectory $game -ArgumentList '-windowed'
 Remove-Item Env:GTAIVCOOP_INSTANCE
 "started host (GTAIVCoop.log) and client (GTAIVCoop_2.log)"

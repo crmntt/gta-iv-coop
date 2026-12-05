@@ -239,6 +239,49 @@ namespace coop
 		else if (c == "phonescale") CmdPhoneScale(in);
 		else if (c == "phonetype") CmdPhoneType(in);
 		else if (c == "time") { int h = 12, m = 0; in >> h >> m; S::SET_TIME_OF_DAY(h, m); Log("cmd: time set to %02d:%02d", h, m); }
+		else if (c == "pools") // how full the vehicle and ped pools are
+		{
+			auto* vp = CPools::ms_pVehiclePool; auto* pp = CPools::ms_pPedPool;
+			Log("cmd: pools: vehicles %u used of %u, peds %u used of %u", vp->m_nUsed, vp->m_nCount, pp->m_nUsed, pp->m_nCount);
+		}
+		else if (c == "fillcars") // stress test: create n cars of a loaded model next to us, logging the pool as it fills
+		{
+			int n = 0; in >> n;
+			uint32_t model = S::GET_HASH_KEY("admiral"); // or the model of the car we sit in
+			if (S::IS_CHAR_IN_ANY_CAR(g_me)) { Vehicle v = 0; S::STORE_CAR_CHAR_IS_IN_NO_SAVE(g_me, &v); S::GET_CAR_MODEL(v, &model); }
+			if (!S::HAS_MODEL_LOADED(model)) { CStreaming::ScriptRequestModel((int32_t)model); Log("cmd: fillcars: model %08X not loaded yet, try again", model); }
+			else
+			{
+				float x, y, z; S::GET_CHAR_COORDINATES(g_me, &x, &y, &z);
+				for (int i = 0; i < n; i++)
+				{
+					Log("cmd: fillcars %d: vehicles %u of %u", i, CPools::ms_pVehiclePool->m_nUsed, CPools::ms_pVehiclePool->m_nCount);
+					if (!PoolHasRoom(true, 1)) { Log("cmd: fillcars: stopping 2 short of a full pool (a full one crashes the game)"); break; }
+					Vehicle v = 0; S::CREATE_CAR(model, x + 6.f * (i % 10) - 30.f, y + 8.f + 6.f * (i / 10), z + 2.f, &v, true);
+					if (!v) { Log("cmd: fillcars: CREATE_CAR gave no car at %d", i); break; }
+				}
+				Log("cmd: fillcars done: vehicles %u of %u", CPools::ms_pVehiclePool->m_nUsed, CPools::ms_pVehiclePool->m_nCount);
+			}
+		}
+		else if (c == "trycar") // test: can CREATE_CAR build this model? (call twice: first loads it)
+		{
+			std::string name; in >> name;
+			uint32_t model = S::GET_HASH_KEY(name.c_str());
+			if (!S::HAS_MODEL_LOADED(model)) { CStreaming::ScriptRequestModel((int32_t)model); Log("cmd: trycar %s: loading", name.c_str()); }
+			else
+			{
+				float x, y, z; S::GET_CHAR_COORDINATES(g_me, &x, &y, &z);
+				std::string sx, sy, sz; // optional position (relative to us is "8 8 1"): "nan" or huge numbers test bad input
+				if (in >> sx >> sy >> sz) { x = std::stof(sx) - 8.f; y = std::stof(sy) - 8.f; z = std::stof(sz) - 1.f; }
+				Log("cmd: trycar %s (%08X) at %.1f %.1f %.1f: creating, vehicle %d train %d plane %d heli %d boat %d bike %d", name.c_str(), model, x + 8.f, y + 8.f, z + 1.f,
+					(int)S::IS_THIS_MODEL_A_VEHICLE(model), (int)S::IS_THIS_MODEL_A_TRAIN(model), (int)S::IS_THIS_MODEL_A_PLANE(model),
+					(int)S::IS_THIS_MODEL_A_HELI(model), (int)S::IS_THIS_MODEL_A_BOAT(model), (int)S::IS_THIS_MODEL_A_BIKE(model));
+				Vehicle v = 0; S::CREATE_CAR(model, x + 8.f, y + 8.f, z + 1.f, &v, true);
+				Log("cmd: trycar %s: ok, car %d", name.c_str(), (int)v);
+				if (v) S::DELETE_CAR(&v);
+				S::MARK_MODEL_AS_NO_LONGER_NEEDED(model);
+			}
+		}
 		else if (c == "weather") { int w = 0; in >> w; S::FORCE_WEATHER_NOW(w); Log("cmd: weather forced to %d", w); }
 		else if (c == "gxt")
 		{

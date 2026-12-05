@@ -557,8 +557,8 @@ namespace coop
 	struct PerfCounters { int spawnPed = 0, spawnCar = 0, deletes = 0, modelReq = 0, story = 0; };
 	static PerfCounters g_pc;
 
-	// CREATE_CAR can only build cars, bikes, boats and helicopters: a train carriage (or a hash that isn't a vehicle
-	// here) crashes the game inside it (GTAIV.exe+106440/10644B). Checked once per model.
+	// CREATE_CAR can only build cars, bikes, boats and helicopters; a hash that isn't a vehicle here fails. (Trains were blamed
+	// for a crash at GTAIV.exe+106440 once, but they create fine in tests: see SafeCreateCar.) Checked once per model.
 	static bool CanCopyCarModel(uint32_t model)
 	{
 		static std::unordered_map<uint32_t, bool> known;
@@ -568,6 +568,44 @@ namespace coop
 		known[model] = ok;
 		if (!ok) Log("world: vehicle model %08X can't be copied (train/plane/unknown) - skipped", model);
 		return ok;
+	}
+
+	// A full vehicle or ped pool crashes CREATE_CAR / CREATE_CHAR inside the game (tested with "fillcars": GTAIV.exe+80BAFE
+	// at 140 of 140 cars). Copies of other players' things stop being made a little before that, which leaves room for
+	// the game's own cars and people and for mission scripts.
+	static bool PoolHasRoom(bool car, uint32_t spare = 12)
+	{
+		if (car) { auto* p = CPools::ms_pVehiclePool; return p && p->m_nUsed + spare < p->m_nCount; }
+		auto* p = CPools::ms_pPedPool; return p && p->m_nUsed + spare < p->m_nCount;
+	}
+
+	// CREATE_CAR for copies, guarded. A friend's game crashed inside it while copying the host's traffic
+	// (GTAIV.exe+10644A, writing to a garbage address). Every vehicle model, far-off and NaN positions all create fine
+	// here, so the cause is the game's state at that moment, not the car. If it happens again, this copy is lost instead of
+	// the whole game, and the log says which model and where. Kept free of C++ objects (needed for __try).
+	static char g_spawnNote[128];
+	static double g_carSpawnPauseUntil = 0;
+	static int CreateCarGuarded(uint32_t model, float x, float y, float z, Vehicle* out)
+	{
+		__try { S::CREATE_CAR(model, x, y, z, out, true); return 1; }
+		__except (EXCEPTION_EXECUTE_HANDLER) { *out = 0; return 0; }
+	}
+	static bool SafeCreateCar(uint32_t model, float x, float y, float z, Vehicle* out, const char* what, uint32_t spare = 12)
+	{
+		*out = 0;
+		if (NowMs() < g_carSpawnPauseUntil || !PoolHasRoom(true, spare)) return false;
+		std::snprintf(g_spawnNote, sizeof g_spawnNote, "%s CREATE_CAR %08X at %.1f %.1f %.1f (cars %u/%u)", what, model, x, y, z,
+			CPools::ms_pVehiclePool->m_nUsed, CPools::ms_pVehiclePool->m_nCount);
+		const char* was = g_where; g_where = g_spawnNote; // the exception log names it
+		int ok = CreateCarGuarded(model, x, y, z, out);
+		g_where = was;
+		if (!ok)
+		{
+			g_carSpawnPauseUntil = NowMs() + 10000.0;
+			Log("world: the game crashed inside %s - skipped it, no new car copies for 10 s", g_spawnNote);
+			return false;
+		}
+		return *out != 0;
 	}
 
 	static bool RequestModel(uint32_t hash)
@@ -1049,7 +1087,7 @@ namespace coop
 			if (!RequestModel(st.carModel)) { r.what = "loading car"; return; }
 			TR("CREATE_CAR");
 			if (!CanCopyCarModel(st.carModel)) { r.what = "car can't be copied"; return; }
-			g_pc.spawnCar++, S::CREATE_CAR(st.carModel, s.pos.x, s.pos.y, s.pos.z, &r.car, true);
+			g_pc.spawnCar++, SafeCreateCar(st.carModel, s.pos.x, s.pos.y, s.pos.z, &r.car, "player car", 2);
 			if (!r.car) { r.what = "car create failed"; return; }
 			r.carModel = st.carModel;
 			TR("CHANGE_CAR_COLOUR");
