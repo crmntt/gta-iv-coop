@@ -1,16 +1,16 @@
 {
-    "version":  "2026.12.05.0915",
+    "version":  "2026.12.05.1041",
     "protocol":  15,
-    "notes":  "Stability: fixes several ways the game could crash, most importantly when a player rides in someone else\u0027s car and that player dies, gets busted, leaves or loses connection. Also: unknown character models from another player\u0027s mods are replaced instead of loaded, and with \u0027Write a log file\u0027 turned off the mod still writes a short GTAIVCoop_crash.log if the game hits an error, so crashes can be reported.",
+    "notes":  "Climbing: other players see you climb ladders instead of falling. Missions: when a mission moves the host far away, clients follow (into a free seat of the host\u0027s car, or next to the host); taken out of the car with the host. Car hits: hitting another player with your car knocks them down on their screen too. Everyone should update.",
     "files":  [
                   {
                       "name":  "GTAIVCoop.asi",
-                      "sha256":  "441cc48958bedbd2d12490d91175584dc26630e970735f015b1915745bfb0b37",
-                      "size":  841216
+                      "sha256":  "f51f1d34833161c8fcae9409f3ad0b4cedbe67e7290ad5b892b3669cec264313",
+                      "size":  848384
                   },
                   {
                       "name":  "GTAIVCoopLauncher.exe",
-                      "sha256":  "01cd474c7800e6e410948938c01d790a06ae920b08caa5227bc8d123930f0bc6",
+                      "sha256":  "29876d0f1f0cb713603626d47d20a44985891390cdb007fe3e6d79c5fe021337",
                       "size":  18944
                   }
               ]
