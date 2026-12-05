@@ -1,16 +1,16 @@
 {
-    "version":  "2026.12.05.0806",
+    "version":  "2026.12.05.0915",
     "protocol":  15,
-    "notes":  "Launcher: new \u0027Write a log file\u0027 checkbox (on by default; turn it off if you don\u0027t want log files). The previous session\u0027s log is now kept as GTAIVCoop.prev.log, and the log measures more of the mod\u0027s work for performance reports.",
+    "notes":  "Stability: fixes several ways the game could crash, most importantly when a player rides in someone else\u0027s car and that player dies, gets busted, leaves or loses connection. Also: unknown character models from another player\u0027s mods are replaced instead of loaded, and with \u0027Write a log file\u0027 turned off the mod still writes a short GTAIVCoop_crash.log if the game hits an error, so crashes can be reported.",
     "files":  [
                   {
                       "name":  "GTAIVCoop.asi",
-                      "sha256":  "4e3f3b445078bce989f65276b30c67c3947f180859b8dfb5a2219be66c4c6120",
-                      "size":  836096
+                      "sha256":  "441cc48958bedbd2d12490d91175584dc26630e970735f015b1915745bfb0b37",
+                      "size":  841216
                   },
                   {
                       "name":  "GTAIVCoopLauncher.exe",
-                      "sha256":  "844b83b7d353cfbbfd82112f85249e226f283d555551d808949b55a5b609428e",
+                      "sha256":  "01cd474c7800e6e410948938c01d790a06ae920b08caa5227bc8d123930f0bc6",
                       "size":  18944
                   }
               ]
